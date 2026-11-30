@@ -13,10 +13,6 @@ D3D12Fence::~D3D12Fence() {
 }
 
 void D3D12Fence::Destroy() noexcept {
-    if (m_event) {
-        CloseHandle(m_event);
-        m_event = nullptr;
-    }
     m_fence.Reset();
     m_nextValue.store(1);
     m_isShared = false;
@@ -24,11 +20,9 @@ void D3D12Fence::Destroy() noexcept {
 
 D3D12Fence::D3D12Fence(D3D12Fence&& other) noexcept
     : m_fence(std::move(other.m_fence))
-    , m_event(other.m_event)
     , m_nextValue(other.m_nextValue.load()) // atomic は move 不可なので load で値を取り出す
     , m_isShared(other.m_isShared)
 {
-    other.m_event = nullptr;
     other.m_nextValue.store(1);
     other.m_isShared = false;
 }
@@ -37,10 +31,8 @@ D3D12Fence& D3D12Fence::operator=(D3D12Fence&& other) noexcept {
     if (this != &other) {
         Destroy();
         m_fence     = std::move(other.m_fence);
-        m_event     = other.m_event;
         m_nextValue.store(other.m_nextValue.load());
         m_isShared  = other.m_isShared;
-        other.m_event = nullptr;
         other.m_nextValue.store(1);
         other.m_isShared = false;
     }
@@ -54,10 +46,6 @@ void D3D12Fence::Initialize(ID3D12Device* device) {
     D3D12CORE_THROW_IF_FAILED(
         device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence)));
 
-    m_event = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
-    if (m_event == nullptr) {
-        D3D12CORE_THROW_IF_FAILED(HRESULT_FROM_WIN32(GetLastError()));
-    }
     m_nextValue.store(1);
     m_isShared = false;
 }
@@ -69,10 +57,6 @@ void D3D12Fence::InitializeShared(ID3D12Device* device) {
     D3D12CORE_THROW_IF_FAILED(
         device->CreateFence(0, D3D12_FENCE_FLAG_SHARED, IID_PPV_ARGS(&m_fence)));
 
-    m_event = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
-    if (m_event == nullptr) {
-        D3D12CORE_THROW_IF_FAILED(HRESULT_FROM_WIN32(GetLastError()));
-    }
     m_nextValue.store(1);
     m_isShared = true;
 }
@@ -101,10 +85,6 @@ void D3D12Fence::OpenSharedHandle(ID3D12Device* device, HANDLE handle) {
     D3D12CORE_THROW_IF_FAILED(
         device->OpenSharedHandle(handle, IID_PPV_ARGS(&m_fence)));
 
-    m_event = CreateEventEx(nullptr, nullptr, 0, EVENT_ALL_ACCESS);
-    if (m_event == nullptr) {
-        D3D12CORE_THROW_IF_FAILED(HRESULT_FROM_WIN32(GetLastError()));
-    }
     // 開いたフェンスは共有タイムライン上の「明示値」で運用する想定のため、
     // 自動インクリメント用 m_nextValue は既定値に戻しておく。
     m_nextValue.store(1);
@@ -112,9 +92,8 @@ void D3D12Fence::OpenSharedHandle(ID3D12Device* device, HANDLE handle) {
 }
 
 UINT64 D3D12Fence::Signal(ID3D12CommandQueue* queue) {
-    // fetch_add はアトミックにインクリメントし、元の値を返す。
-    // Queue を独占するスレッドから呼ぶ想定だが、
-    // 他スレッドが同時に IsCompleted / GetCurrentValue を読んでも安全。
+    // Keep value allocation and submission to this queue in the same order.
+    std::lock_guard<std::mutex> lock(m_signalMutex);
     const UINT64 value = m_nextValue.fetch_add(1);
     D3D12CORE_THROW_IF_FAILED(queue->Signal(m_fence.Get(), value));
     return value;
@@ -136,12 +115,9 @@ void D3D12Fence::GpuWait(ID3D12CommandQueue* queue, UINT64 value) {
 }
 
 void D3D12Fence::Wait(UINT64 fenceValue) {
-    // GetCompletedValue / SetEventOnCompletion は D3D12 がスレッドセーフ保証。
-    // 任意のスレッドから呼んでよい。
     if (m_fence->GetCompletedValue() < fenceValue) {
-        D3D12CORE_THROW_IF_FAILED(
-            m_fence->SetEventOnCompletion(fenceValue, m_event));
-        WaitForSingleObject(m_event, INFINITE);
+        // A null event makes this call block for this caller's fence value.
+        D3D12CORE_THROW_IF_FAILED(m_fence->SetEventOnCompletion(fenceValue, nullptr));
     }
 }
 

@@ -2,7 +2,7 @@
 //
 // D3D12Fence.hpp
 // Fence 値管理 / GPU 完了待ち / Queue 間同期。
-// HANDLE を所有するため move-only（rule of five）。
+// フェンスを一意に管理する move-only 型。
 //
 // 共有フェンス（D3D11/D3D12 相互運用・複数デバイス間同期）:
 //   InitializeShared() で D3D12_FENCE_FLAG_SHARED のフェンスを作り、
@@ -11,15 +11,14 @@
 //   開くと、同一タイムラインを共有できる。
 //
 // スレッド安全性:
-//   m_nextValue を std::atomic<UINT64> にしているため、
-//   あるスレッドが Signal() を呼びつつ別スレッドが IsCompleted() / GetCurrentValue()
-//   を読む cross-thread アクセスは安全。
-//   ただし Signal() 自体は1スレッドから呼ぶ想定（Queue を独占するスレッドが呼ぶ）。
-//   Wait() / WaitIdle() は任意のスレッドから呼んでよい。
+//   同じ Queue の Signal() は採番から投入まで直列化する。
+//   Wait() は呼び出しごとに指定値を待機する。明示値や複数 Queue 間の
+//   Signal 順序は呼び出し側が管理する。
 //
 #include <D3D12Helper/D3D12Core/D3D12Common.hpp>
 
 #include <atomic>
+#include <mutex>
 
 namespace D3D12CoreLib {
 
@@ -48,7 +47,7 @@ public:
     // 相手が発行した共有フェンスハンドルを開く（同一アダプタ前提）。
     void OpenSharedHandle(ID3D12Device* device, HANDLE handle);
 
-    // Queue を独占するスレッドから呼ぶ。Signal 値をアトミックにインクリメントして返す。
+    // 同じ Queue の複数スレッドから呼べる。投入した Signal 値を返す。
     UINT64 Signal(ID3D12CommandQueue* queue);
 
     // 任意のスレッドから呼んでよい。指定値の GPU 完了を CPU でブロック待ち。
@@ -78,7 +77,7 @@ private:
     void Destroy() noexcept;
 
     ComPtr<ID3D12Fence>      m_fence;
-    HANDLE                   m_event     = nullptr;
+    std::mutex               m_signalMutex;
     std::atomic<UINT64>      m_nextValue{ 1 }; // 0 は「未 Signal」を表すため 1 から開始
     bool                     m_isShared  = false;
 };
