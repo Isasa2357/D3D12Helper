@@ -407,6 +407,16 @@ TEST(YuvHlslPrimitives, CpuReferenceRoundTripsMatricesRangesAndFormats) {
     }
 }
 
+TEST(YuvHlslPrimitives, CustomFusedSampleCompilesWithShaderModel51) {
+    const auto root = std::filesystem::u8path(D3D12HELPER_TEST_SOURCE_DIR).parent_path();
+    ShaderCompileDesc desc;
+    desc.sourcePath = root / "sample/18_ProcessingCustomFusedShader/CustomNv12ResizeDarken.hlsl";
+    desc.entryPoint = "main";
+    desc.target = "cs_5_1";
+    desc.includeDirs.push_back(ProcessingShaderDirectory());
+    CHECK(!CompileShaderFromFile(desc).Empty());
+}
+
 TEST(YuvHlslPrimitives, RefactoredShadersCompileWithPrimitiveLibrary) {
     REQUIRE_CORE(core);
     ProcessingFixture fixture(core);

@@ -7,6 +7,7 @@ All notable changes to D3D12Helper are documented here.
 - Concurrent CPU waits on one D3D12Fence now wait independently for each caller's requested value.
 - Concurrent automatically numbered signals through one D3D12Fence on the same command queue are submitted in allocation order. Callers still coordinate explicit values and signals across multiple queues.
 - Public signatures are unchanged. Rebuild consumers with the matching headers and static library because the private fence layout has changed.
+- The shared YUV shader header now compiles with FXC for Shader Model 5.1. The custom fused shader sample uses the same color conversion equations as before.
 
 ## v1.11.0 - Advanced Processing hardening
 
