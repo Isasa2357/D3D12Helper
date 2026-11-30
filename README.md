@@ -2,7 +2,7 @@
 
 Direct3D 12 の定型処理を薄くラップした **C++17 ヘルパライブラリ**です。
 
-**現在の安定版は v1.13.0 です。** v1.13.0 では、範囲指定Readback、Queue Sync Point、詳細Resource生成・検証、非所有`D3D12ResourceView`、typed command-list基盤、NV12/P010対応YUV HLSL primitiveを追加しました。既存のv1.x公開APIと`D3D12Framework`互換wrapperは維持しています。
+**現在の安定版は v1.13.1 です。** 複数スレッドが同じフェンスで異なる値の完了を待てるようにし、同一キューへの自動採番 Signal の投入順を保証します。公開 API は従来どおりです。更新時は新しいヘッダーと静的ライブラリで依存先を再ビルドしてください。
 
 デバイス生成、DXGIアダプタ選択、Queue / Fence / Command List管理、Resource・Descriptor管理、Upload / Readback、Compute / Graphics pipeline、Shader compile、SwapChain、共有Resource、GPU画像処理など、D3D12アプリケーションで繰り返し書く処理を軽量クラスと自由関数にまとめています。
 

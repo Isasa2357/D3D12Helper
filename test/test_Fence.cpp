@@ -2,6 +2,7 @@
 // test_Fence.cpp - D3D12Queue が持つ専用 Fence の値管理・完了待ち
 //
 #include "TestCommon.hpp"
+#include <chrono>
 #include <future>
 
 using namespace D3D12CoreLib;
@@ -70,6 +71,38 @@ TEST(Fence, SyncPointRejectsInvalidValue) {
 }
 
 
+TEST(Fence, ConcurrentWaitsObserveTheirOwnThresholds) {
+    using namespace std::chrono_literals;
+    REQUIRE_CORE(core);
+    D3D12Fence fence;
+    fence.Initialize(core->GetDevice());
+
+    std::promise<void> highStarted;
+    auto high = std::async(std::launch::async, [&] {
+        highStarted.set_value();
+        fence.Wait(2);
+        return fence.GetCompletedValue();
+    });
+    highStarted.get_future().wait();
+    std::promise<void> lowStarted;
+    auto low = std::async(std::launch::async, [&] {
+        lowStarted.set_value();
+        fence.Wait(1);
+        return fence.GetCompletedValue();
+    });
+
+    lowStarted.get_future().wait();
+    // Advance the timeline in two stages so an early return for 2 is visible.
+    D3D12CORE_THROW_IF_FAILED(fence.Get()->Signal(1));
+    const auto lowAfterFirst = low.wait_for(5s);
+    const auto highAfterFirst = high.wait_for(20ms);
+    D3D12CORE_THROW_IF_FAILED(fence.Get()->Signal(2));
+    CHECK(lowAfterFirst == std::future_status::ready);
+    CHECK(highAfterFirst == std::future_status::timeout);
+    CHECK(low.get() == 1);
+    CHECK(high.get() == 2);
+}
+
 TEST(Fence, ConcurrentQueueUsersCompleteTheirOwnSignals) {
     REQUIRE_CORE(core);
     auto& queue = core->DirectQueue();
@@ -78,7 +111,7 @@ TEST(Fence, ConcurrentQueueUsersCompleteTheirOwnSignals) {
     auto submit = [&] {
         ready.wait();
         UINT64 previous = 0;
-        for (int frame = 0; frame < 512; ++frame) {
+        for (int iteration = 0; iteration < 512; ++iteration) {
             const UINT64 value = queue.Signal();
             queue.WaitForFenceValue(value);
             if (value <= previous || queue.Fence().GetCompletedValue() < value) return false;
@@ -86,9 +119,9 @@ TEST(Fence, ConcurrentQueueUsersCompleteTheirOwnSignals) {
         }
         return true;
     };
-    auto left = std::async(std::launch::async, submit);
-    auto right = std::async(std::launch::async, submit);
+    auto first = std::async(std::launch::async, submit);
+    auto second = std::async(std::launch::async, submit);
     start.set_value();
-    CHECK(left.get());
-    CHECK(right.get());
+    CHECK(first.get());
+    CHECK(second.get());
 }
