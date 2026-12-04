@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12PyramidProcessor.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -324,8 +325,8 @@ void D3D12PyramidProcessor::RecordDownsample2x(
     ValidateOutputUav(dst, kFunction);
     ValidatePyramidEdgeMode(desc.edgeMode, kFunction);
 
-    const DXGI_FORMAT srcFormat = src.GetFormat();
-    const DXGI_FORMAT dstFormat = dst.GetFormat();
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
     ValidateRgbaFormats(*m_context, srcFormat, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
@@ -370,8 +371,8 @@ void D3D12PyramidProcessor::RecordUpsample2x(
     ValidateProcessingFilter(desc.filter, kFunction);
     ValidatePyramidEdgeMode(desc.edgeMode, kFunction);
 
-    const DXGI_FORMAT srcFormat = src.GetFormat();
-    const DXGI_FORMAT dstFormat = dst.GetFormat();
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
     ValidateRgbaFormats(*m_context, srcFormat, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");

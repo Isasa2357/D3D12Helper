@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12KernelFilter.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -98,10 +99,6 @@ void ValidateNotSameResource(const D3D12Resource& src, const D3D12Resource& dst,
         os << functionName << ": in-place processing is not supported";
         throw ValidationError(os.str());
     }
-}
-
-DXGI_FORMAT ResolveFormat(DXGI_FORMAT requested, const D3D12Resource& resource) {
-    return requested == DXGI_FORMAT_UNKNOWN ? resource.GetFormat() : requested;
 }
 
 void ValidateOutputFormatCaps(D3D12ProcessingContext& context, DXGI_FORMAT format, const char* functionName) {
@@ -385,8 +382,8 @@ void D3D12KernelFilter::RecordKernelFilter(
     ValidateOutputUav(dst, kFunction);
     ValidateKernelFilterDesc(desc, kFunction);
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
 
     if (!IsRgbaLikeFormat(srcFormat) || !IsRgbaLikeFormat(dstFormat)) {
         throw UnsupportedFormatError("D3D12KernelFilter::RecordKernelFilter: only RGBA-like formats are supported");

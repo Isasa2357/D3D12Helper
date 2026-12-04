@@ -94,7 +94,7 @@ int main() {
         desc.centerY = height * 0.5f;
         desc.radius = 18.0f;
         desc.edgeSoftness = 8.0f;
-        desc.strength = 0.35f;
+        desc.darkenFactor = 0.35f;
 
         auto ctx = core->CreateDirectContext();
         ctx.Reset();

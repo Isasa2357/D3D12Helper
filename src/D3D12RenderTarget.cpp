@@ -1,3 +1,4 @@
+#include "D3D12PresentationDepth.hpp"
 #include <D3D12Helper/D3D12Presentation/D3D12RenderTarget.hpp>
 #include <D3D12Helper/D3D12Foundation/D3D12FormatUtil.hpp>
 #include <D3D12Helper/D3D12Core/ThrowIfFailed.hpp>
@@ -46,27 +47,29 @@ D3D12Resource CreateColorTarget(D3D12Core& core, const D3D12RenderTargetDesc& de
     return D3D12Resource(std::move(res), D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
-D3D12Resource CreateDepthTarget(D3D12Core& core, const D3D12RenderTargetDesc& desc) {
-    if (desc.depthFormat == DXGI_FORMAT_UNKNOWN) return {};
-    if (!FormatUtil::IsDepthFormat(desc.depthFormat)) {
+} // namespace
+
+D3D12Resource CreatePresentationDepthTarget(D3D12Core& core, UINT width, UINT height, DXGI_FORMAT format, float clearDepth, UINT8 clearStencil) {
+    if (format == DXGI_FORMAT_UNKNOWN) return {};
+    if (!FormatUtil::IsDepthFormat(format)) {
         throw std::runtime_error("D3D12RenderTarget: depthFormat is not a depth format");
     }
 
     D3D12_RESOURCE_DESC rd = {};
     rd.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    rd.Width = desc.width;
-    rd.Height = desc.height;
+    rd.Width = width;
+    rd.Height = height;
     rd.DepthOrArraySize = 1;
     rd.MipLevels = 1;
-    rd.Format = desc.depthFormat;
+    rd.Format = format;
     rd.SampleDesc.Count = 1;
     rd.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     rd.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
 
     D3D12_CLEAR_VALUE clear = {};
-    clear.Format = desc.depthFormat;
-    clear.DepthStencil.Depth = desc.clearDepth;
-    clear.DepthStencil.Stencil = desc.clearStencil;
+    clear.Format = format;
+    clear.DepthStencil.Depth = clearDepth;
+    clear.DepthStencil.Stencil = clearStencil;
 
     ComPtr<ID3D12Resource> res;
     auto hp = DefaultHeapProps();
@@ -74,8 +77,6 @@ D3D12Resource CreateDepthTarget(D3D12Core& core, const D3D12RenderTargetDesc& de
         &hp, D3D12_HEAP_FLAG_NONE, &rd, D3D12_RESOURCE_STATE_DEPTH_WRITE, &clear, IID_PPV_ARGS(&res)));
     return D3D12Resource(std::move(res), D3D12_RESOURCE_STATE_DEPTH_WRITE);
 }
-
-} // namespace
 
 D3D12_VIEWPORT MakeViewport(UINT width, UINT height, FLOAT minDepth, FLOAT maxDepth) {
     D3D12_VIEWPORT vp = {};
@@ -110,7 +111,7 @@ void D3D12RenderTarget::Initialize(D3D12Core& core, const D3D12RenderTargetDesc&
     CreateTexture2DRtv(core, m_color, m_rtv.cpu, desc.colorFormat);
 
     if (desc.depthFormat != DXGI_FORMAT_UNKNOWN) {
-        m_depth = CreateDepthTarget(core, desc);
+        m_depth = CreatePresentationDepthTarget(core, desc.width, desc.height, desc.depthFormat, desc.clearDepth, desc.clearStencil);
         m_dsvAllocator.Initialize(core.GetDevice(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, false);
         m_dsv = m_dsvAllocator.Allocate();
         CreateTexture2DDsv(core, m_depth, m_dsv.cpu, desc.depthFormat);

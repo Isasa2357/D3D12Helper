@@ -252,3 +252,61 @@ TEST(Processing, CompositeAlphaBlendReadbackMatchesExpectedPixels) {
         RequireByteNear(got[i], expected[i], 1, "composite alpha blend", i);
     }
 }
+
+TEST(Processing, CrossBackendPixelContract) {
+    REQUIRE_CORE(core);
+    ProcessingFixture fx(core);
+    if (!fx.context.SupportsRgba8Uav()) return;
+
+    const std::vector<uint8_t> white(16, 255);
+    const std::vector<uint8_t> black = {0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255};
+    auto src = CreateTexture2DFromRGBA(*core, white.data(), 4, 1, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    auto base = CreateTexture2DFromRGBA(*core, black.data(), 4, 1, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    D3D12Compositor compositor;
+    compositor.Initialize(fx.context);
+    auto dst = compositor.CreateOutputTexture(*core, 4, 1, DXGI_FORMAT_R8G8B8A8_UNORM);
+    CompositeDesc composite{};
+    composite.opacity = 0.5f;
+    {
+        auto cmd = core->CreateDirectContext();
+        cmd.Reset();
+        compositor.RecordComposite(cmd, base, src, dst, composite);
+        ExecuteAndWait(*core, cmd);
+    }
+    auto pixels = ReadbackTextureRgba8(*core, dst);
+    RequireByteNear(pixels[0], 128, 1, "half-opacity white", 0);
+
+    const float coordinates[] = {-0.25f, 0, 0, 0, 1, 0, 2, 0};
+    auto map = CreateTexture2DFromMemory(*core, coordinates, 4, 1, DXGI_FORMAT_R32G32_FLOAT,
+        sizeof(coordinates), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+    D3D12Remapper remapper;
+    remapper.Initialize(fx.context);
+    RemapDesc remap{};
+    remap.filter = ProcessingFilter::Linear;
+    remap.borderMode = RemapBorderMode::Constant;
+    {
+        auto cmd = core->CreateDirectContext();
+        cmd.Reset();
+        remapper.RecordRemap(cmd, src, map, dst, remap);
+        ExecuteAndWait(*core, cmd);
+    }
+    pixels = ReadbackTextureRgba8(*core, dst);
+    RequireByteNear(pixels[0], 191, 1, "quarter-pixel constant border", 0);
+
+    D3D12RegionEffectProcessor region;
+    region.Initialize(fx.context);
+    RegionEffectDesc effect{};
+    effect.centerX = effect.centerY = 0.5f;
+    effect.radius = 1;
+    effect.edgeSoftness = 2;
+    {
+        auto cmd = core->CreateDirectContext();
+        cmd.Reset();
+        region.RecordRegionEffect(cmd, src, dst, effect);
+        ExecuteAndWait(*core, cmd);
+    }
+    pixels = ReadbackTextureRgba8(*core, dst);
+    const uint8_t expected[] = {255, 255, 191, 128};
+    for (size_t i = 0; i < 4; ++i)
+        RequireByteNear(pixels[4 * i], expected[i], 1, "outward ROI feather", i);
+}

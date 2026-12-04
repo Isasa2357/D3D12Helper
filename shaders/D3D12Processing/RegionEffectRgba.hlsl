@@ -10,8 +10,9 @@ void main(uint3 tid : SV_DispatchThreadID)
 
     uint2 srcPos = uint2((uint)SrcX, (uint)SrcY) + p;
     uint2 dstPos = uint2((uint)DstX, (uint)DstY) + p;
+    float2 dstCenter = float2((float)dstPos.x + 0.5f, (float)dstPos.y + 0.5f);
 
-    float4 src = Src.Load(int3((int)srcPos.x, (int)srcPos.y, 0));
-    float amount = RegionAmount(p);
-    Dst[dstPos] = ApplyRegionEffect(src, amount);
+    float4 color = Src.Load(int3((int)srcPos.x, (int)srcPos.y, 0));
+    float mask = RegionMask(dstCenter);
+    Dst[dstPos] = ApplyRegionEffect(color, mask);
 }

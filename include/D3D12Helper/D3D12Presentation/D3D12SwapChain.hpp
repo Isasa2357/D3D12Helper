@@ -15,6 +15,10 @@ struct D3D12SwapChainDesc {
     UINT syncInterval = 1;
     UINT presentFlags = 0;
     FLOAT clearColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    bool createDepthStencil = false;
+    DXGI_FORMAT depthFormat = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    float clearDepth = 1.0f;
+    UINT8 clearStencil = 0;
 };
 
 class D3D12SwapChain {
@@ -37,6 +41,8 @@ public:
     D3D12Resource& CurrentBackBuffer();
     const D3D12Resource& CurrentBackBuffer() const;
     D3D12_CPU_DESCRIPTOR_HANDLE CurrentRtv() const;
+    D3D12_CPU_DESCRIPTOR_HANDLE Dsv() const noexcept { return m_dsv.cpu; }
+    const D3D12Resource& DepthTexture() const noexcept { return m_depth; }
     D3D12_VIEWPORT Viewport() const noexcept;
     D3D12_RECT ScissorRect() const noexcept;
 
@@ -54,6 +60,9 @@ private:
     ComPtr<IDXGISwapChain3> m_swapChain;
     D3D12DescriptorAllocator m_rtvAllocator;
     D3D12DescriptorRange m_rtvRange;
+    D3D12DescriptorAllocator m_dsvAllocator;
+    D3D12DescriptorHandle m_dsv{};
+    D3D12Resource m_depth;
     std::vector<D3D12Resource> m_backBuffers;
 };
 

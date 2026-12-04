@@ -1,3 +1,5 @@
+#include "D3D12PresentationDepth.hpp"
+#include <D3D12Helper/D3D12Framework/D3D12Helpers.hpp>
 #include <D3D12Helper/D3D12Presentation/D3D12SwapChain.hpp>
 #include <D3D12Helper/D3D12Presentation/D3D12RenderTarget.hpp>
 #include <D3D12Helper/D3D12Framework/D3D12SwapChainHelper.hpp>
@@ -34,6 +36,9 @@ void D3D12SwapChain::Reset() noexcept {
 
 void D3D12SwapChain::ReleaseBackBuffers() noexcept {
     m_backBuffers.clear();
+    m_depth = {};
+    m_dsv = {};
+    m_dsvAllocator = {};
 }
 
 void D3D12SwapChain::CreateBackBufferViews() {
@@ -41,6 +46,15 @@ void D3D12SwapChain::CreateBackBufferViews() {
     m_rtvAllocator.Initialize(m_core->GetDevice(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV, m_desc.bufferCount, false);
     m_rtvRange = m_rtvAllocator.AllocateRange(m_desc.bufferCount);
     m_backBuffers.clear();
+    if (m_desc.createDepthStencil) {
+        if (m_desc.depthFormat == DXGI_FORMAT_UNKNOWN)
+            throw std::invalid_argument("D3D12SwapChain: depth format required");
+        m_depth = CreatePresentationDepthTarget(*m_core, m_desc.width, m_desc.height,
+            m_desc.depthFormat, m_desc.clearDepth, m_desc.clearStencil);
+        m_dsvAllocator.Initialize(m_core->GetDevice(), D3D12_DESCRIPTOR_HEAP_TYPE_DSV, 1, false);
+        m_dsv = m_dsvAllocator.Allocate();
+        CreateTexture2DDsv(*m_core, m_depth, m_dsv.cpu, m_desc.depthFormat);
+    }
     m_backBuffers.reserve(m_desc.bufferCount);
     for (UINT i = 0; i < m_desc.bufferCount; ++i) {
         auto backBuffer = GetSwapChainBackBuffer(m_swapChain.Get(), i);
@@ -101,12 +115,18 @@ D3D12_RECT D3D12SwapChain::ScissorRect() const noexcept { return MakeScissorRect
 void D3D12SwapChain::BindCurrent(ID3D12GraphicsCommandList* commandList) const {
     if (!commandList) throw std::runtime_error("D3D12SwapChain::BindCurrent: null command list");
     auto rtv = CurrentRtv();
-    commandList->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    commandList->OMSetRenderTargets(1, &rtv, FALSE, m_depth.Get() ? &m_dsv.cpu : nullptr);
 }
 
 void D3D12SwapChain::ClearCurrent(ID3D12GraphicsCommandList* commandList) const {
     if (!commandList) throw std::runtime_error("D3D12SwapChain::ClearCurrent: null command list");
     commandList->ClearRenderTargetView(CurrentRtv(), m_desc.clearColor, 0, nullptr);
+    if (m_depth.Get()) {
+        const bool stencil = m_desc.depthFormat == DXGI_FORMAT_D24_UNORM_S8_UINT ||
+            m_desc.depthFormat == DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+        const auto flags = stencil ? D3D12_CLEAR_FLAG_DEPTH | D3D12_CLEAR_FLAG_STENCIL : D3D12_CLEAR_FLAG_DEPTH;
+        commandList->ClearDepthStencilView(m_dsv.cpu, flags, m_desc.clearDepth, m_desc.clearStencil, 0, nullptr);
+    }
 }
 
 void D3D12SwapChain::SetViewportAndScissor(ID3D12GraphicsCommandList* commandList) const {

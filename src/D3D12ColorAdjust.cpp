@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12ColorAdjust.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -93,10 +94,6 @@ void ValidateNotSameResource(const D3D12Resource& src, const D3D12Resource& dst,
     }
 }
 
-DXGI_FORMAT ResolveFormat(DXGI_FORMAT requested, const D3D12Resource& resource) {
-    return requested == DXGI_FORMAT_UNKNOWN ? resource.GetFormat() : requested;
-}
-
 void ValidateOutputFormatCaps(D3D12ProcessingContext& context, DXGI_FORMAT format, const char* functionName) {
     if (format == DXGI_FORMAT_R8G8B8A8_UNORM && !context.SupportsRgba8Uav()) {
         throw UnsupportedFeatureError(std::string(functionName) + ": R8G8B8A8 UAV typed store is not supported");
@@ -148,8 +145,8 @@ D3D12ColorAdjustConstants MakeConstants(
         throw ValidationError("D3D12ColorAdjuster::RecordColorAdjust: color adjustment does not resize; srcRect and dstRect sizes must match");
     }
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
 
     D3D12ColorAdjustConstants c = {};
     c.srcWidth = srcRect.width;
@@ -308,8 +305,8 @@ void D3D12ColorAdjuster::RecordColorAdjust(
     ValidateOutputUav(dst, kFunction);
     ValidateColorAdjustDesc(desc, kFunction);
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
     if (!IsRgbaLikeFormat(srcFormat) || !IsRgbaLikeFormat(dstFormat)) {
         throw UnsupportedFormatError("D3D12ColorAdjuster::RecordColorAdjust: only RGBA-like formats are supported");
     }

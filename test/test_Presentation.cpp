@@ -5,6 +5,8 @@
 
 #include <cmath>
 #include <cstdint>
+#include <memory>
+#include <type_traits>
 
 using namespace D3D12CoreLib;
 
@@ -76,4 +78,37 @@ TEST(Presentation, RenderTargetDepthCreation) {
     CHECK(rt.IsValid());
     CHECK(rt.DepthResource().Get() != nullptr);
     CHECK(rt.Dsv().ptr != 0);
+}
+
+TEST(Presentation, SwapChainDepthFollowsResize) {
+    REQUIRE_CORE(core);
+    const std::unique_ptr<std::remove_pointer_t<HWND>, decltype(&DestroyWindow)> window(
+        CreateWindowExW(0, L"STATIC", L"SwapChainDepth", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64,
+                        nullptr, nullptr, GetModuleHandleW(nullptr), nullptr), &DestroyWindow);
+    if (!window) TEST_SKIP("no window available for swap-chain creation");
+
+    D3D12SwapChainDesc desc{};
+    desc.hwnd = window.get();
+    desc.width = desc.height = 32;
+    desc.createDepthStencil = true;
+    desc.depthFormat = DXGI_FORMAT_D32_FLOAT;
+    auto chain = CreateSwapChain(*core, desc);
+    CHECK(chain.DepthTexture().Get() != nullptr);
+    CHECK_EQ(chain.DepthTexture().GetDesc().Width, 32u);
+    chain.Resize(24, 16);
+    CHECK(chain.Dsv().ptr != 0);
+    CHECK_EQ(chain.DepthTexture().GetDesc().Width, 24u);
+    CHECK_EQ(chain.DepthTexture().GetDesc().Height, 16u);
+    CHECK_EQ(chain.DepthTexture().GetFormat(), desc.depthFormat);
+
+    auto ctx = core->CreateDirectContext();
+    ctx.Reset();
+    chain.TransitionCurrent(ctx.GetCommandList(), D3D12_RESOURCE_STATE_RENDER_TARGET);
+    chain.BindCurrent(ctx.GetCommandList());
+    chain.ClearCurrent(ctx.GetCommandList());
+    chain.TransitionCurrent(ctx.GetCommandList(), D3D12_RESOURCE_STATE_PRESENT);
+    ctx.Close();
+    ID3D12CommandList* lists[] = { ctx.GetCommandList() };
+    core->DirectQueue().ExecuteCommandLists(1, lists);
+    core->DirectQueue().WaitIdle();
 }

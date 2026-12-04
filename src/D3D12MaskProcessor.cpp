@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12MaskProcessor.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -59,10 +60,6 @@ void ValidateFinite(float v, const char* functionName, const char* fieldName) {
     }
 }
 
-DXGI_FORMAT ResolveFormat(DXGI_FORMAT requested, const D3D12Resource& resource) {
-    return requested == DXGI_FORMAT_UNKNOWN ? resource.GetFormat() : requested;
-}
-
 void ValidateTexture2D(const D3D12Resource& resource, const char* functionName, const char* argumentName) {
     if (!resource.Get()) {
         std::ostringstream os;
@@ -101,8 +98,8 @@ void ValidateNotSameResource(const D3D12Resource& a, const D3D12Resource& b, con
     }
 }
 
-void ValidateRgbaResource(const D3D12Resource& resource, const char* functionName, const char* argumentName) {
-    if (!IsRgbaLikeFormat(resource.GetFormat())) {
+void ValidateRgbaResource(DXGI_FORMAT format, const char* functionName, const char* argumentName) {
+    if (!IsRgbaLikeFormat(format)) {
         std::ostringstream os;
         os << functionName << ": " << argumentName << " must be RGBA-like";
         throw UnsupportedFormatError(os.str());
@@ -565,10 +562,13 @@ void D3D12MaskProcessor::RecordApplyMask(
     ValidateNotSameResource(src, dst, kFunction);
     ValidateNotSameResource(mask, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(src, kFunction, "src");
-    ValidateRgbaResource(mask, kFunction, "mask");
-    ValidateRgbaResource(dst, kFunction, "dst");
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    const auto srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    ValidateRgbaResource(srcFormat, kFunction, "src");
+    const auto maskFormat = ResolveRgbaViewFormat(desc.maskFormat, mask);
+    ValidateRgbaResource(maskFormat, kFunction, "mask");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
     ValidateApplyDesc(desc, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
@@ -579,9 +579,9 @@ void D3D12MaskProcessor::RecordApplyMask(
 
     const auto constants = MakeApplyConstants(srcRect, maskRect, dstRect, desc);
     const D3D12Resource* srvs[] = { &src, &mask };
-    const DXGI_FORMAT srvFormats[] = { ResolveFormat(DXGI_FORMAT_UNKNOWN, src), ResolveFormat(DXGI_FORMAT_UNKNOWN, mask) };
+    const DXGI_FORMAT srvFormats[] = { srcFormat, maskFormat };
     auto srvTable = CreateSrvTable(*m_context, srvs, srvFormats, 2);
-    auto uavTable = CreateUavTable(*m_context, dst, ResolveFormat(DXGI_FORMAT_UNKNOWN, dst));
+    auto uavTable = CreateUavTable(*m_context, dst, dstFormat);
 
     TransitionForTwoInputs(commandContext, src, mask, dst, state,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
@@ -619,11 +619,15 @@ void D3D12MaskProcessor::RecordBlendByMask(
     ValidateNotSameResource(overlay, dst, kFunction);
     ValidateNotSameResource(mask, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(base, kFunction, "base");
-    ValidateRgbaResource(overlay, kFunction, "overlay");
-    ValidateRgbaResource(mask, kFunction, "mask");
-    ValidateRgbaResource(dst, kFunction, "dst");
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    const auto baseFormat = ResolveRgbaViewFormat(desc.baseFormat, base);
+    ValidateRgbaResource(baseFormat, kFunction, "base");
+    const auto overlayFormat = ResolveRgbaViewFormat(desc.overlayFormat, overlay);
+    ValidateRgbaResource(overlayFormat, kFunction, "overlay");
+    const auto maskFormat = ResolveRgbaViewFormat(desc.maskFormat, mask);
+    ValidateRgbaResource(maskFormat, kFunction, "mask");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
     ValidateBlendDesc(desc, kFunction);
 
     const auto baseRect = ResolveAndValidateRect(desc.baseRect, base, kFunction, "baseRect");
@@ -636,9 +640,9 @@ void D3D12MaskProcessor::RecordBlendByMask(
 
     const auto constants = MakeBlendConstants(baseRect, overlayRect, maskRect, dstRect, desc);
     const D3D12Resource* srvs[] = { &base, &overlay, &mask };
-    const DXGI_FORMAT srvFormats[] = { base.GetFormat(), overlay.GetFormat(), mask.GetFormat() };
+    const DXGI_FORMAT srvFormats[] = { baseFormat, overlayFormat, maskFormat };
     auto srvTable = CreateSrvTable(*m_context, srvs, srvFormats, 3);
-    auto uavTable = CreateUavTable(*m_context, dst, dst.GetFormat());
+    auto uavTable = CreateUavTable(*m_context, dst, dstFormat);
 
     TransitionForThreeInputs(commandContext, base, overlay, mask, dst, state,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
@@ -673,10 +677,13 @@ void D3D12MaskProcessor::RecordCombineMasks(
     ValidateNotSameResource(maskA, dst, kFunction);
     ValidateNotSameResource(maskB, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(maskA, kFunction, "maskA");
-    ValidateRgbaResource(maskB, kFunction, "maskB");
-    ValidateRgbaResource(dst, kFunction, "dst");
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    const auto maskAFormat = ResolveRgbaViewFormat(desc.maskAFormat, maskA);
+    ValidateRgbaResource(maskAFormat, kFunction, "maskA");
+    const auto maskBFormat = ResolveRgbaViewFormat(desc.maskBFormat, maskB);
+    ValidateRgbaResource(maskBFormat, kFunction, "maskB");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
     ValidateCombineDesc(desc, kFunction);
 
     const auto maskARect = ResolveAndValidateRect(desc.maskARect, maskA, kFunction, "maskARect");
@@ -687,9 +694,9 @@ void D3D12MaskProcessor::RecordCombineMasks(
 
     const auto constants = MakeCombineConstants(maskARect, maskBRect, dstRect, desc);
     const D3D12Resource* srvs[] = { &maskA, &maskB };
-    const DXGI_FORMAT srvFormats[] = { maskA.GetFormat(), maskB.GetFormat() };
+    const DXGI_FORMAT srvFormats[] = { maskAFormat, maskBFormat };
     auto srvTable = CreateSrvTable(*m_context, srvs, srvFormats, 2);
-    auto uavTable = CreateUavTable(*m_context, dst, dst.GetFormat());
+    auto uavTable = CreateUavTable(*m_context, dst, dstFormat);
 
     TransitionForTwoInputs(commandContext, maskA, maskB, dst, state,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,
@@ -721,9 +728,11 @@ void D3D12MaskProcessor::RecordInvertMask(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(mask, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(mask, kFunction, "mask");
-    ValidateRgbaResource(dst, kFunction, "dst");
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    const auto maskFormat = ResolveRgbaViewFormat(desc.maskFormat, mask);
+    ValidateRgbaResource(maskFormat, kFunction, "mask");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
     ValidateInvertDesc(desc, kFunction);
 
     const auto maskRect = ResolveAndValidateRect(desc.maskRect, mask, kFunction, "maskRect");
@@ -732,9 +741,9 @@ void D3D12MaskProcessor::RecordInvertMask(
 
     const auto constants = MakeInvertConstants(maskRect, dstRect, desc);
     const D3D12Resource* srvs[] = { &mask };
-    const DXGI_FORMAT srvFormats[] = { mask.GetFormat() };
+    const DXGI_FORMAT srvFormats[] = { maskFormat };
     auto srvTable = CreateSrvTable(*m_context, srvs, srvFormats, 1);
-    auto uavTable = CreateUavTable(*m_context, dst, dst.GetFormat());
+    auto uavTable = CreateUavTable(*m_context, dst, dstFormat);
 
     TransitionForOneInput(commandContext, mask, dst, state,
         D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE,

@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12ThresholdProcessor.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -96,8 +97,8 @@ void ValidateNotSameResource(const D3D12Resource& src, const D3D12Resource& dst,
     }
 }
 
-void ValidateRgbaResource(const D3D12Resource& resource, const char* functionName, const char* argumentName) {
-    if (!IsRgbaLikeFormat(resource.GetFormat())) {
+void ValidateRgbaResource(DXGI_FORMAT format, const char* functionName, const char* argumentName) {
+    if (!IsRgbaLikeFormat(format)) {
         std::ostringstream os;
         os << functionName << ": " << argumentName << " must be RGBA-like";
         throw UnsupportedFormatError(os.str());
@@ -504,17 +505,19 @@ void D3D12ThresholdProcessor::RecordThreshold(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(src, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(src, kFunction, "src");
-    ValidateRgbaResource(dst, kFunction, "dst");
+    const auto srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    ValidateRgbaResource(srcFormat, kFunction, "src");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
     ValidateThresholdDesc(desc, kFunction);
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
     const auto dstRect = ResolveAndValidateRect(desc.dstRect, dst, kFunction, "dstRect");
     ValidateSameSize(srcRect, dstRect, kFunction, "srcRect", "dstRect");
 
     const auto constants = MakeThresholdConstants(srcRect, dstRect, desc);
-    RecordOneInputPass(*m_context, commandContext, m_pipelines->threshold, src, dst, src.GetFormat(), dst.GetFormat(), constants, state);
+    RecordOneInputPass(*m_context, commandContext, m_pipelines->threshold, src, dst, srcFormat, dstFormat, constants, state);
 }
 
 void D3D12ThresholdProcessor::RecordRangeThreshold(
@@ -531,17 +534,19 @@ void D3D12ThresholdProcessor::RecordRangeThreshold(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(src, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(src, kFunction, "src");
-    ValidateRgbaResource(dst, kFunction, "dst");
+    const auto srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    ValidateRgbaResource(srcFormat, kFunction, "src");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
     ValidateRangeThresholdDesc(desc, kFunction);
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
     const auto dstRect = ResolveAndValidateRect(desc.dstRect, dst, kFunction, "dstRect");
     ValidateSameSize(srcRect, dstRect, kFunction, "srcRect", "dstRect");
 
     const auto constants = MakeRangeThresholdConstants(srcRect, dstRect, desc);
-    RecordOneInputPass(*m_context, commandContext, m_pipelines->rangeThreshold, src, dst, src.GetFormat(), dst.GetFormat(), constants, state);
+    RecordOneInputPass(*m_context, commandContext, m_pipelines->rangeThreshold, src, dst, srcFormat, dstFormat, constants, state);
 }
 
 void D3D12ThresholdProcessor::RecordConfidenceHeatmap(
@@ -558,17 +563,19 @@ void D3D12ThresholdProcessor::RecordConfidenceHeatmap(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(src, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(src, kFunction, "src");
-    ValidateRgbaResource(dst, kFunction, "dst");
+    const auto srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    ValidateRgbaResource(srcFormat, kFunction, "src");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
     ValidateHeatmapDesc(desc, kFunction);
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
     const auto dstRect = ResolveAndValidateRect(desc.dstRect, dst, kFunction, "dstRect");
     ValidateSameSize(srcRect, dstRect, kFunction, "srcRect", "dstRect");
 
     const auto constants = MakeHeatmapConstants(srcRect, dstRect, desc);
-    RecordOneInputPass(*m_context, commandContext, m_pipelines->heatmap, src, dst, src.GetFormat(), dst.GetFormat(), constants, state);
+    RecordOneInputPass(*m_context, commandContext, m_pipelines->heatmap, src, dst, srcFormat, dstFormat, constants, state);
 }
 
 void D3D12ThresholdProcessor::RecordClassColorMap(
@@ -585,17 +592,19 @@ void D3D12ThresholdProcessor::RecordClassColorMap(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(src, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(src, kFunction, "src");
-    ValidateRgbaResource(dst, kFunction, "dst");
+    const auto srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    ValidateRgbaResource(srcFormat, kFunction, "src");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
     ValidateClassColorMapDesc(desc, kFunction);
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
 
     const auto srcRect = ResolveAndValidateRect(desc.srcRect, src, kFunction, "srcRect");
     const auto dstRect = ResolveAndValidateRect(desc.dstRect, dst, kFunction, "dstRect");
     ValidateSameSize(srcRect, dstRect, kFunction, "srcRect", "dstRect");
 
     const auto constants = MakeClassColorMapConstants(srcRect, dstRect, desc);
-    RecordOneInputPass(*m_context, commandContext, m_pipelines->classColorMap, src, dst, src.GetFormat(), dst.GetFormat(), constants, state);
+    RecordOneInputPass(*m_context, commandContext, m_pipelines->classColorMap, src, dst, srcFormat, dstFormat, constants, state);
 }
 
 void D3D12ThresholdProcessor::RecordMaskOverlay(
@@ -612,17 +621,19 @@ void D3D12ThresholdProcessor::RecordMaskOverlay(
     ValidateTexture2D(dst, kFunction, "dst");
     ValidateNotSameResource(mask, dst, kFunction);
     ValidateOutputUav(dst, kFunction);
-    ValidateRgbaResource(mask, kFunction, "mask");
-    ValidateRgbaResource(dst, kFunction, "dst");
+    const auto maskFormat = ResolveRgbaViewFormat(desc.maskFormat, mask);
+    ValidateRgbaResource(maskFormat, kFunction, "mask");
+    const auto dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
+    ValidateRgbaResource(dstFormat, kFunction, "dst");
     ValidateMaskOverlayDesc(desc, kFunction);
-    ValidateOutputFormatCaps(*m_context, dst.GetFormat(), kFunction);
+    ValidateOutputFormatCaps(*m_context, dstFormat, kFunction);
 
     const auto maskRect = ResolveAndValidateRect(desc.maskRect, mask, kFunction, "maskRect");
     const auto dstRect = ResolveAndValidateRect(desc.dstRect, dst, kFunction, "dstRect");
     ValidateSameSize(maskRect, dstRect, kFunction, "maskRect", "dstRect");
 
     const auto constants = MakeMaskOverlayConstants(maskRect, dstRect, desc);
-    RecordOneInputPass(*m_context, commandContext, m_pipelines->maskOverlay, mask, dst, mask.GetFormat(), dst.GetFormat(), constants, state);
+    RecordOneInputPass(*m_context, commandContext, m_pipelines->maskOverlay, mask, dst, maskFormat, dstFormat, constants, state);
 }
 
 D3D12Resource D3D12ThresholdProcessor::CreateOutputTexture(

@@ -137,4 +137,273 @@ D3D12_CONSTANT_BUFFER_VIEW_DESC MakeConstantBufferViewDesc(const D3D12Resource& 
     return out;
 }
 
+bool IsDepthStencilViewFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_D32_FLOAT:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_D16_UNORM:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool IsTypelessDepthTextureFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+        return true;
+    default:
+        return false;
+    }
+}
+
+DXGI_FORMAT GetTypelessDepthTextureFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT:
+    case DXGI_FORMAT_R32_FLOAT:
+        return DXGI_FORMAT_R32_TYPELESS;
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS:
+    case DXGI_FORMAT_X24_TYPELESS_G8_UINT:
+        return DXGI_FORMAT_R24G8_TYPELESS;
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_D16_UNORM:
+    case DXGI_FORMAT_R16_UNORM:
+        return DXGI_FORMAT_R16_TYPELESS;
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+    case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+    case DXGI_FORMAT_X32_TYPELESS_G8X24_UINT:
+        return DXGI_FORMAT_R32G8X24_TYPELESS;
+    default:
+        return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+DXGI_FORMAT GetDepthStencilViewFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT:
+    case DXGI_FORMAT_R32_FLOAT:
+        return DXGI_FORMAT_D32_FLOAT;
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS:
+    case DXGI_FORMAT_X24_TYPELESS_G8_UINT:
+        return DXGI_FORMAT_D24_UNORM_S8_UINT;
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_D16_UNORM:
+    case DXGI_FORMAT_R16_UNORM:
+        return DXGI_FORMAT_D16_UNORM;
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+    case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+    case DXGI_FORMAT_X32_TYPELESS_G8X24_UINT:
+        return DXGI_FORMAT_D32_FLOAT_S8X24_UINT;
+    default:
+        return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+DXGI_FORMAT GetDepthShaderResourceViewFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_R32_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT:
+    case DXGI_FORMAT_R32_FLOAT:
+        return DXGI_FORMAT_R32_FLOAT;
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS:
+    case DXGI_FORMAT_X24_TYPELESS_G8_UINT:
+        return DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    case DXGI_FORMAT_R16_TYPELESS:
+    case DXGI_FORMAT_D16_UNORM:
+    case DXGI_FORMAT_R16_UNORM:
+        return DXGI_FORMAT_R16_UNORM;
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+    case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+    case DXGI_FORMAT_X32_TYPELESS_G8X24_UINT:
+        return DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    default:
+        return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+DXGI_FORMAT GetStencilShaderResourceViewFormat(DXGI_FORMAT format) noexcept {
+    switch (format) {
+    case DXGI_FORMAT_R24G8_TYPELESS:
+    case DXGI_FORMAT_D24_UNORM_S8_UINT:
+    case DXGI_FORMAT_R24_UNORM_X8_TYPELESS:
+    case DXGI_FORMAT_X24_TYPELESS_G8_UINT:
+        return DXGI_FORMAT_X24_TYPELESS_G8_UINT;
+    case DXGI_FORMAT_R32G8X24_TYPELESS:
+    case DXGI_FORMAT_D32_FLOAT_S8X24_UINT:
+    case DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS:
+    case DXGI_FORMAT_X32_TYPELESS_G8X24_UINT:
+        return DXGI_FORMAT_X32_TYPELESS_G8X24_UINT;
+    default:
+        return DXGI_FORMAT_UNKNOWN;
+    }
+}
+
+
+namespace {
+UINT ViewCount(UINT first, UINT count, UINT total) {
+    if (first >= total) throw std::out_of_range("First slice is outside the resource");
+    if (count == UINT_MAX) return total - first;
+    if (!count || count > total - first) throw std::out_of_range("View range is outside the resource");
+    return count;
+}
+} // namespace
+
+D3D12_SHADER_RESOURCE_VIEW_DESC MakeTexture2DArraySrvDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT firstSlice, UINT slices, UINT mip, UINT levels) {
+    RequireTexture2D(texture, "MakeTexture2DArraySrvDesc");
+    const auto resource = texture.GetDesc();
+    const UINT count = ViewCount(firstSlice, slices, resource.DepthOrArraySize);
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    if (resource.SampleDesc.Count > 1) {
+        if (mip || (levels != 1 && levels != UINT_MAX)) throw std::invalid_argument("MSAA views only support mip 0");
+        view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMSARRAY;
+        view.Texture2DMSArray.FirstArraySlice = firstSlice;
+        view.Texture2DMSArray.ArraySize = count;
+        return view;
+    }
+    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DARRAY;
+    view.Texture2DArray.FirstArraySlice = firstSlice;
+    view.Texture2DArray.ArraySize = count;
+    view.Texture2DArray.MostDetailedMip = mip;
+    view.Texture2DArray.MipLevels = ViewCount(mip, levels, resource.MipLevels);
+    return view;
+}
+
+D3D12_UNORDERED_ACCESS_VIEW_DESC MakeTexture2DArrayUavDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT firstSlice, UINT slices, UINT mip) {
+    RequireTexture2D(texture, "MakeTexture2DArrayUavDesc");
+    const auto resource = texture.GetDesc();
+    const UINT count = ViewCount(firstSlice, slices, resource.DepthOrArraySize);
+    D3D12_UNORDERED_ACCESS_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    if (resource.SampleDesc.Count > 1) throw std::invalid_argument("MSAA UAVs are unsupported");
+    view.ViewDimension = D3D12_UAV_DIMENSION_TEXTURE2DARRAY;
+    view.Texture2DArray.FirstArraySlice = firstSlice;
+    view.Texture2DArray.ArraySize = count;
+    ViewCount(mip, 1, resource.MipLevels);
+    view.Texture2DArray.MipSlice = mip;
+    return view;
+}
+
+D3D12_RENDER_TARGET_VIEW_DESC MakeTexture2DArrayRtvDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT firstSlice, UINT slices, UINT mip) {
+    RequireTexture2D(texture, "MakeTexture2DArrayRtvDesc");
+    const auto resource = texture.GetDesc();
+    const UINT count = ViewCount(firstSlice, slices, resource.DepthOrArraySize);
+    D3D12_RENDER_TARGET_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    if (resource.SampleDesc.Count > 1) {
+        if (mip) throw std::invalid_argument("MSAA views only support mip 0");
+        view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DMSARRAY;
+        view.Texture2DMSArray.FirstArraySlice = firstSlice;
+        view.Texture2DMSArray.ArraySize = count;
+        return view;
+    }
+    view.ViewDimension = D3D12_RTV_DIMENSION_TEXTURE2DARRAY;
+    view.Texture2DArray.FirstArraySlice = firstSlice;
+    view.Texture2DArray.ArraySize = count;
+    ViewCount(mip, 1, resource.MipLevels);
+    view.Texture2DArray.MipSlice = mip;
+    return view;
+}
+
+D3D12_DEPTH_STENCIL_VIEW_DESC MakeTexture2DArrayDsvDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT firstSlice, UINT slices, UINT mip) {
+    RequireTexture2D(texture, "MakeTexture2DArrayDsvDesc");
+    const auto resource = texture.GetDesc();
+    const UINT count = ViewCount(firstSlice, slices, resource.DepthOrArraySize);
+    D3D12_DEPTH_STENCIL_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    if (resource.SampleDesc.Count > 1) {
+        if (mip) throw std::invalid_argument("MSAA views only support mip 0");
+        view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DMSARRAY;
+        view.Texture2DMSArray.FirstArraySlice = firstSlice;
+        view.Texture2DMSArray.ArraySize = count;
+        return view;
+    }
+    view.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2DARRAY;
+    view.Texture2DArray.FirstArraySlice = firstSlice;
+    view.Texture2DArray.ArraySize = count;
+    ViewCount(mip, 1, resource.MipLevels);
+    view.Texture2DArray.MipSlice = mip;
+    return view;
+}
+
+D3D12_SHADER_RESOURCE_VIEW_DESC MakeTextureCubeSrvDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT mip, UINT levels) {
+    RequireTexture2D(texture, "MakeTextureCubeSrvDesc");
+    const auto resource = texture.GetDesc();
+    if (resource.Width != resource.Height || resource.SampleDesc.Count != 1 || resource.DepthOrArraySize < 6)
+        throw std::invalid_argument("Cube views require six square, single-sample faces per cube");
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBE;
+    view.TextureCube.MostDetailedMip = mip;
+    view.TextureCube.MipLevels = ViewCount(mip, levels, resource.MipLevels);
+    return view;
+}
+
+D3D12_SHADER_RESOURCE_VIEW_DESC MakeTextureCubeArraySrvDesc(const D3D12Resource& texture, DXGI_FORMAT format, UINT firstCube, UINT cubeCount, UINT mip, UINT levels) {
+    RequireTexture2D(texture, "MakeTextureCubeArraySrvDesc");
+    const auto resource = texture.GetDesc();
+    if (resource.Width != resource.Height || resource.SampleDesc.Count != 1 || resource.DepthOrArraySize < 6)
+        throw std::invalid_argument("Cube views require six square, single-sample faces per cube");
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    view.Format = ResolveFormat(texture, format);
+    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURECUBEARRAY;
+    view.TextureCubeArray.MostDetailedMip = mip;
+    view.TextureCubeArray.MipLevels = ViewCount(mip, levels, resource.MipLevels);
+    view.TextureCubeArray.NumCubes = ViewCount(firstCube, cubeCount, resource.DepthOrArraySize / 6);
+    view.TextureCubeArray.First2DArrayFace = firstCube * 6;
+    return view;
+}
+
+D3D12_SHADER_RESOURCE_VIEW_DESC MakeDepthTexture2DSrvDesc(const D3D12Resource& texture, UINT mip, UINT levels, bool stencil) {
+    RequireTexture2D(texture, "MakeDepthTexture2DSrvDesc");
+    const auto resource = texture.GetDesc();
+    const auto format = stencil ? GetStencilShaderResourceViewFormat(resource.Format)
+                                : GetDepthShaderResourceViewFormat(resource.Format);
+    if (!IsTypelessDepthTextureFormat(resource.Format) || format == DXGI_FORMAT_UNKNOWN ||
+        (resource.Flags & D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE) || resource.DepthOrArraySize != 1)
+        throw std::invalid_argument("Depth SRV requires a compatible typeless, shader-readable texture");
+    if (resource.SampleDesc.Count != 1) throw std::invalid_argument("Expected single-sample Texture2D");
+    auto view = MakeTexture2DSrvDesc(texture, format, mip, ViewCount(mip, levels, resource.MipLevels));
+    view.Texture2D.PlaneSlice = stencil ? 1u : 0u;
+    return view;
+}
+
+D3D12_SHADER_RESOURCE_VIEW_DESC MakeRawBufferSrvDesc(const D3D12Resource& buffer, UINT firstElement, UINT numElements) {
+    RequireBuffer(buffer, "MakeRawBufferSrvDesc");
+    if (UINT64(firstElement) + numElements > buffer.GetDesc().Width / 4)
+        throw std::out_of_range("Raw buffer view exceeds the buffer size");
+    auto view = MakeBufferSrvDesc(buffer, firstElement, numElements, 0, DXGI_FORMAT_R32_TYPELESS);
+    view.Buffer.Flags = D3D12_BUFFER_SRV_FLAG_RAW;
+    return view;
+}
+
+D3D12_UNORDERED_ACCESS_VIEW_DESC MakeRawBufferUavDesc(const D3D12Resource& buffer, UINT firstElement, UINT numElements) {
+    RequireBuffer(buffer, "MakeRawBufferUavDesc");
+    if (UINT64(firstElement) + numElements > buffer.GetDesc().Width / 4)
+        throw std::out_of_range("Raw buffer view exceeds the buffer size");
+    auto view = MakeBufferUavDesc(buffer, firstElement, numElements, 0, DXGI_FORMAT_R32_TYPELESS);
+    view.Buffer.Flags = D3D12_BUFFER_UAV_FLAG_RAW;
+    return view;
+}
+
+
+
 } // namespace D3D12CoreLib

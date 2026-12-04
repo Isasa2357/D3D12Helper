@@ -2,6 +2,32 @@
 
 All notable changes to D3D12Helper are documented here.
 
+## v1.13.2
+
+- Straight-alpha compositing applies opacity once. Copy preserves straight RGB;
+  Add weights RGB by source alpha and opacity. Constant-border remapping interpolates
+  individual taps, including for undistortion.
+- Supply a positive circle radius or rectangle dimensions for RegionEffect and
+  RegionBlur. Edge softness for RegionEffect extends outwards from the ROI.
+  Darken retains 50% of RGB by default. MaskOverlay defaults to opaque red;
+  PyramidBlur and PyramidRegionBlur default to one downsample level.
+- ColorAdjust preserves alpha by default. Set preserveAlpha to false to apply
+  the scalar brightness, contrast and gamma adjustment to alpha.
+- Store region effect names in shared settings. Existing numeric enum values
+  are backend-specific and retain their original meanings.
+- Rebuild consumers and deploy matching shaders with the new headers and library.
+- RegionEffect supports Copy and the named D3D11 effect parameters. Explicit
+  nonnegative legacy strength still takes precedence. Use darkenFactor,
+  tintStrength, grayscaleStrength, highlightColor / highlightStrength,
+  alphaFactor and vignetteStrength for new code.
+- Processing view formats can be explicit for compatible typeless resources.
+  RegionBlur also accepts blurBorderColor.
+- GenerateMips synchronously builds a 2D or array mip chain, including odd
+  dimensions. Query IsMipGenerationSupported for the device/format.
+  ReadbackTexture2DToCpuImage reads mip 0 of slice 0 from multi-mip/array textures.
+- Added cube, array, depth and raw view descriptor builders, and optional
+  swap-chain depth creation, clearing, binding and recreation on resize.
+
 ## v1.13.1
 
 - Concurrent CPU waits on one D3D12Fence now wait independently for each caller's requested value.

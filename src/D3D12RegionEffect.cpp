@@ -1,9 +1,11 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12RegionEffect.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
 #include <D3D12Helper/D3D12Framework/D3D12Helpers.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <sstream>
 #include <utility>
 
@@ -25,32 +27,33 @@ struct D3D12RegionEffectConstants {
     INT dstX = 0;
     INT dstY = 0;
 
-    UINT srcFormat = 0;
-    UINT dstFormat = 0;
     UINT shape = 0;
-    UINT selection = 0;
-
     UINT effect = 0;
+    UINT selection = 0;
     UINT reserved0 = 0;
-    UINT reserved1 = 0;
-    UINT reserved2 = 0;
 
     float centerX = 0.0f;
     float centerY = 0.0f;
-    float radius = 0.0f;
+    float radius = 1.0f;
     float edgeSoftness = 0.0f;
 
     float rectX = 0.0f;
     float rectY = 0.0f;
-    float rectWidth = 0.0f;
-    float rectHeight = 0.0f;
+    float rectWidth = 1.0f;
+    float rectHeight = 1.0f;
 
-    float strength = 1.0f;
-    float reserved3 = 0.0f;
-    float reserved4 = 0.0f;
-    float reserved5 = 0.0f;
+    float darkenFactor = 0.5f;
+    float tintStrength = 0.25f;
+    float grayscaleStrength = 1.0f;
+    float highlightStrength = 0.25f;
 
-    float tintColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float vignetteStrength = 1.0f;
+    float alphaFactor = 0.0f;
+    float reserved1 = 0.0f;
+    float reserved2 = 0.0f;
+
+    float tintColor[4] = { 1, 1, 1, 1 };
+    float highlightColor[4] = { 1, 1, 1, 1 };
 };
 static_assert((sizeof(D3D12RegionEffectConstants) % 4) == 0, "root constants must be DWORD aligned");
 
@@ -96,10 +99,6 @@ void ValidateNotSameResource(const D3D12Resource& src, const D3D12Resource& dst,
     }
 }
 
-DXGI_FORMAT ResolveFormat(DXGI_FORMAT requested, const D3D12Resource& resource) {
-    return requested == DXGI_FORMAT_UNKNOWN ? resource.GetFormat() : requested;
-}
-
 void ValidateOutputFormatCaps(D3D12ProcessingContext& context, DXGI_FORMAT format, const char* functionName) {
     if (format == DXGI_FORMAT_R8G8B8A8_UNORM && !context.SupportsRgba8Uav()) {
         throw UnsupportedFeatureError(std::string(functionName) + ": R8G8B8A8 UAV typed store is not supported");
@@ -112,31 +111,90 @@ void ValidateOutputFormatCaps(D3D12ProcessingContext& context, DXGI_FORMAT forma
     }
 }
 
-void ValidateRegionEffectDesc(const RegionEffectDesc& desc, const char* functionName) {
-    if (desc.shape != RegionShape::Circle && desc.shape != RegionShape::Rect) {
-        throw ValidationError(std::string(functionName) + ": unsupported region shape");
-    }
-    if (desc.selection != RegionSelection::Inside && desc.selection != RegionSelection::Outside) {
-        throw ValidationError(std::string(functionName) + ": unsupported region selection");
-    }
-    if (desc.effect != RegionEffectMode::Darken &&
-        desc.effect != RegionEffectMode::Tint &&
-        desc.effect != RegionEffectMode::Grayscale &&
-        desc.effect != RegionEffectMode::Highlight &&
-        desc.effect != RegionEffectMode::AlphaFade &&
-        desc.effect != RegionEffectMode::Vignette) {
-        throw ValidationError(std::string(functionName) + ": unsupported region effect");
-    }
-    if (desc.shape == RegionShape::Circle && !(desc.radius > 0.0f)) {
-        throw ValidationError(std::string(functionName) + ": circle radius must be greater than zero");
-    }
-    if (desc.shape == RegionShape::Rect && (!(desc.rectWidth > 0.0f) || !(desc.rectHeight > 0.0f))) {
-        throw ValidationError(std::string(functionName) + ": rectWidth and rectHeight must be greater than zero");
-    }
-    if (desc.edgeSoftness < 0.0f) {
-        throw ValidationError(std::string(functionName) + ": edgeSoftness must be non-negative");
+bool IsFinite(float v) noexcept {
+    return std::isfinite(v) != 0;
+}
+
+void ValidateFinite(float v, const char* functionName, const char* fieldName) {
+    if (!IsFinite(v)) {
+        std::ostringstream os;
+        os << functionName << ": " << fieldName << " must be finite";
+        throw ValidationError(os.str());
     }
 }
+
+void ValidateRange01(float v, const char* functionName, const char* fieldName) {
+    ValidateFinite(v, functionName, fieldName);
+    if (v < 0.0f || v > 1.0f) {
+        std::ostringstream os;
+        os << functionName << ": " << fieldName << " must be in [0, 1]";
+        throw ValidationError(os.str());
+    }
+}
+
+void ValidateRegionEffectDesc(const RegionEffectDesc& desc, const char* functionName) {
+    ValidateFinite(desc.centerX, functionName, "centerX");
+    ValidateFinite(desc.centerY, functionName, "centerY");
+    ValidateFinite(desc.radius, functionName, "radius");
+    ValidateFinite(desc.rectX, functionName, "rectX");
+    ValidateFinite(desc.rectY, functionName, "rectY");
+    ValidateFinite(desc.rectWidth, functionName, "rectWidth");
+    ValidateFinite(desc.rectHeight, functionName, "rectHeight");
+    ValidateFinite(desc.edgeSoftness, functionName, "edgeSoftness");
+
+    if (desc.edgeSoftness < 0.0f) {
+        throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: edgeSoftness must be >= 0");
+    }
+
+    switch (desc.shape) {
+    case RegionShape::Circle:
+        if (!(desc.radius > 0.0f)) {
+            throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: radius must be > 0 for circle region");
+        }
+        break;
+    case RegionShape::Rect:
+        if (!(desc.rectWidth > 0.0f) || !(desc.rectHeight > 0.0f)) {
+            throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: rectWidth and rectHeight must be > 0 for rect region");
+        }
+        break;
+    default:
+        throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: unsupported region shape");
+    }
+
+    switch (desc.selection) {
+    case RegionSelection::Inside:
+    case RegionSelection::Outside:
+        break;
+    default:
+        throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: unsupported region selection");
+    }
+
+    switch (desc.effect) {
+    case RegionEffectMode::Copy:
+    case RegionEffectMode::Darken:
+    case RegionEffectMode::Tint:
+    case RegionEffectMode::Grayscale:
+    case RegionEffectMode::Highlight:
+    case RegionEffectMode::AlphaFade:
+    case RegionEffectMode::Vignette:
+        break;
+    default:
+        throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: unsupported region effect mode");
+    }
+
+    ValidateRange01(desc.darkenFactor, functionName, "darkenFactor");
+    ValidateRange01(desc.tintStrength, functionName, "tintStrength");
+    ValidateRange01(desc.grayscaleStrength, functionName, "grayscaleStrength");
+    ValidateRange01(desc.highlightStrength, functionName, "highlightStrength");
+    ValidateRange01(desc.alphaFactor, functionName, "alphaFactor");
+    ValidateRange01(desc.vignetteStrength, functionName, "vignetteStrength");
+
+    for (int i = 0; i < 4; ++i) {
+        ValidateRange01(desc.tintColor[i], functionName, "tintColor");
+        ValidateRange01(desc.highlightColor[i], functionName, "highlightColor");
+    }
+}
+
 
 D3D12RegionEffectConstants MakeConstants(
     const D3D12Resource& src,
@@ -160,9 +218,6 @@ D3D12RegionEffectConstants MakeConstants(
         throw ValidationError("D3D12RegionEffectProcessor::RecordRegionEffect: region effect does not resize; srcRect and dstRect sizes must match");
     }
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
-
     D3D12RegionEffectConstants c = {};
     c.srcWidth = srcRect.width;
     c.srcHeight = srcRect.height;
@@ -172,8 +227,6 @@ D3D12RegionEffectConstants MakeConstants(
     c.srcY = srcRect.y;
     c.dstX = dstRect.x;
     c.dstY = dstRect.y;
-    c.srcFormat = static_cast<UINT>(srcFormat);
-    c.dstFormat = static_cast<UINT>(dstFormat);
     c.shape = static_cast<UINT>(desc.shape);
     c.selection = static_cast<UINT>(desc.selection);
     c.effect = static_cast<UINT>(desc.effect);
@@ -185,8 +238,29 @@ D3D12RegionEffectConstants MakeConstants(
     c.rectY = desc.rectY;
     c.rectWidth = desc.rectWidth;
     c.rectHeight = desc.rectHeight;
-    c.strength = desc.strength;
+    c.darkenFactor = desc.darkenFactor;
+    c.tintStrength = desc.tintStrength;
+    c.grayscaleStrength = desc.grayscaleStrength;
+    c.highlightStrength = desc.highlightStrength;
+    c.vignetteStrength = desc.vignetteStrength;
+    c.alphaFactor = desc.alphaFactor;
+
     std::copy(desc.tintColor, desc.tintColor + 4, c.tintColor);
+    std::copy(desc.highlightColor, desc.highlightColor + 4, c.highlightColor);
+    if (desc.strength >= 0.0f) {
+        const float legacy = std::clamp(desc.strength, 0.0f, 1.0f);
+        c.darkenFactor = legacy;
+        c.tintStrength = legacy;
+        c.grayscaleStrength = legacy;
+        c.highlightStrength = legacy;
+        c.alphaFactor = legacy;
+        if (desc.effect == RegionEffectMode::Highlight)
+            std::copy_n(desc.tintColor, 4, c.highlightColor);
+        if (desc.effect == RegionEffectMode::Vignette) {
+            c.darkenFactor = 0.0f;
+            c.vignetteStrength = legacy;
+        }
+    }
     return c;
 }
 
@@ -328,8 +402,8 @@ void D3D12RegionEffectProcessor::RecordRegionEffect(
     ValidateOutputUav(dst, kFunction);
     ValidateRegionEffectDesc(desc, kFunction);
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
     if (!IsRgbaLikeFormat(srcFormat) || !IsRgbaLikeFormat(dstFormat)) {
         throw UnsupportedFormatError("D3D12RegionEffectProcessor::RecordRegionEffect: only RGBA-like formats are supported");
     }

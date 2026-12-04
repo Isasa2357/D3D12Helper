@@ -23,6 +23,12 @@ D3D12Resource CreateMipmappedTexture2D(
     D3D12_RESOURCE_STATES initialState = D3D12_RESOURCE_STATE_COMMON,
     D3D12_RESOURCE_FLAGS flags = D3D12_RESOURCE_FLAG_NONE);
 
+// Synchronously generates every lower mip on every array slice on the direct
+// queue. All subresources must start in the wrapper's tracked state and are
+// restored to it on return. No caller UAV descriptor or UAV flag is required.
+bool IsMipGenerationSupported(ID3D12Device* device, DXGI_FORMAT format) noexcept;
+void GenerateMips(D3D12Core& core, D3D12Resource& texture);
+
 void ValidateMipmappedTexture(
     const D3D12Resource& texture,
     const char* functionName,

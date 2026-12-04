@@ -1,6 +1,5 @@
 #ifndef D3D12_PROCESSING_REGION_EFFECT_COMMON_HLSLI
 #define D3D12_PROCESSING_REGION_EFFECT_COMMON_HLSLI
-
 #define THREAD_GROUP_X 16
 #define THREAD_GROUP_Y 16
 
@@ -10,6 +9,7 @@ static const uint REGION_SHAPE_RECT = 1;
 static const uint REGION_SELECTION_INSIDE = 0;
 static const uint REGION_SELECTION_OUTSIDE = 1;
 
+static const uint REGION_EFFECT_COPY = 6;
 static const uint REGION_EFFECT_DARKEN = 0;
 static const uint REGION_EFFECT_TINT = 1;
 static const uint REGION_EFFECT_GRAYSCALE = 2;
@@ -29,15 +29,10 @@ cbuffer RegionEffectConstants : register(b0)
     int DstX;
     int DstY;
 
-    uint SrcFormat;
-    uint DstFormat;
     uint Shape;
-    uint Selection;
-
     uint Effect;
+    uint Selection;
     uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
 
     float CenterX;
     float CenterY;
@@ -49,12 +44,18 @@ cbuffer RegionEffectConstants : register(b0)
     float RectWidth;
     float RectHeight;
 
-    float Strength;
-    float Reserved3;
-    float Reserved4;
-    float Reserved5;
+    float DarkenFactor;
+    float TintStrength;
+    float GrayscaleStrength;
+    float HighlightStrength;
+
+    float VignetteStrength;
+    float AlphaFactor;
+    float Reserved1;
+    float Reserved2;
 
     float4 TintColor;
+    float4 HighlightColor;
 };
 
 Texture2D<float4> Src : register(t0);
@@ -65,66 +66,77 @@ bool InDispatchRect(uint2 p)
     return p.x < DstWidth && p.y < DstHeight;
 }
 
-float CircleInsideAmount(float2 pixel)
+float CircleInsideFactor(float2 pos)
 {
-    float dist = length(pixel - float2(CenterX, CenterY));
-    if (EdgeSoftness <= 0.0f) {
-        return dist <= Radius ? 1.0f : 0.0f;
+    float d = length(pos - float2(CenterX, CenterY));
+    if (EdgeSoftness <= 0.00001f) {
+        return d <= Radius ? 1.0f : 0.0f;
     }
-    return 1.0f - smoothstep(max(0.0f, Radius - EdgeSoftness), Radius, dist);
+    return 1.0f - smoothstep(Radius, Radius + EdgeSoftness, d);
 }
 
-float RectInsideAmount(float2 pixel)
+float RectInsideFactor(float2 pos)
 {
-    float left = pixel.x - RectX;
-    float right = (RectX + RectWidth) - pixel.x;
-    float top = pixel.y - RectY;
-    float bottom = (RectY + RectHeight) - pixel.y;
-    float signedDistanceToEdge = min(min(left, right), min(top, bottom));
+    float2 halfSize = float2(RectWidth, RectHeight) * 0.5f;
+    float2 center = float2(RectX, RectY) + halfSize;
+    float2 q = abs(pos - center) - halfSize;
+    float outsideDistance = length(max(q, float2(0.0f, 0.0f)));
+    float insideDistance = min(max(q.x, q.y), 0.0f);
+    float signedDistance = outsideDistance + insideDistance;
 
-    if (EdgeSoftness <= 0.0f) {
-        return signedDistanceToEdge >= 0.0f ? 1.0f : 0.0f;
+    if (EdgeSoftness <= 0.00001f) {
+        return signedDistance <= 0.0f ? 1.0f : 0.0f;
     }
-
-    return saturate(signedDistanceToEdge / EdgeSoftness);
+    return 1.0f - smoothstep(0.0f, EdgeSoftness, signedDistance);
 }
 
-float RegionAmount(uint2 localDst)
+float RegionMask(float2 dstPixelCenter)
 {
-    float2 pixel = float2((float)(DstX + (int)localDst.x) + 0.5f,
-                          (float)(DstY + (int)localDst.y) + 0.5f);
-
-    float inside = (Shape == REGION_SHAPE_RECT) ? RectInsideAmount(pixel) : CircleInsideAmount(pixel);
-    return (Selection == REGION_SELECTION_OUTSIDE) ? (1.0f - inside) : inside;
+    float inside = Shape == REGION_SHAPE_RECT ? RectInsideFactor(dstPixelCenter) : CircleInsideFactor(dstPixelCenter);
+    return Selection == REGION_SELECTION_OUTSIDE ? (1.0f - inside) : inside;
 }
 
-float3 Grayscale(float3 rgb)
+float4 ApplyRegionEffect(float4 color, float mask)
 {
-    float y = dot(rgb, float3(0.2126f, 0.7152f, 0.0722f));
-    return y.xxx;
-}
+    mask = saturate(mask);
 
-float4 ApplyRegionEffect(float4 src, float amount)
-{
-    float s = saturate(Strength);
-    float a = saturate(amount);
-    float4 target = src;
+    if (Effect == REGION_EFFECT_COPY) {
+        return color;
+    }
 
     if (Effect == REGION_EFFECT_DARKEN) {
-        target.rgb = src.rgb * s;
-    } else if (Effect == REGION_EFFECT_TINT) {
-        target.rgb = lerp(src.rgb, TintColor.rgb, s);
-    } else if (Effect == REGION_EFFECT_GRAYSCALE) {
-        target.rgb = lerp(src.rgb, Grayscale(src.rgb), s);
-    } else if (Effect == REGION_EFFECT_HIGHLIGHT) {
-        target.rgb = saturate(src.rgb + TintColor.rgb * s);
-    } else if (Effect == REGION_EFFECT_ALPHA_FADE) {
-        target.a = src.a * s;
-    } else if (Effect == REGION_EFFECT_VIGNETTE) {
-        target.rgb = src.rgb * (1.0f - s);
+        color.rgb *= lerp(1.0f, DarkenFactor, mask);
+        return saturate(color);
     }
 
-    return lerp(src, target, a);
+    if (Effect == REGION_EFFECT_TINT) {
+        color.rgb = lerp(color.rgb, TintColor.rgb, saturate(TintStrength * mask));
+        return saturate(color);
+    }
+
+    if (Effect == REGION_EFFECT_GRAYSCALE) {
+        float gray = dot(color.rgb, float3(0.2126f, 0.7152f, 0.0722f));
+        color.rgb = lerp(color.rgb, float3(gray, gray, gray), saturate(GrayscaleStrength * mask));
+        return saturate(color);
+    }
+
+    if (Effect == REGION_EFFECT_HIGHLIGHT) {
+        color.rgb = lerp(color.rgb, saturate(color.rgb + HighlightColor.rgb * HighlightStrength), mask);
+        return saturate(color);
+    }
+
+    if (Effect == REGION_EFFECT_ALPHA_FADE) {
+        color.a *= lerp(1.0f, AlphaFactor, mask);
+        return saturate(color);
+    }
+
+    if (Effect == REGION_EFFECT_VIGNETTE) {
+        float vignetteMask = saturate(mask * VignetteStrength);
+        color.rgb *= lerp(1.0f, DarkenFactor, vignetteMask);
+        return saturate(color);
+    }
+
+    return color;
 }
 
 #endif

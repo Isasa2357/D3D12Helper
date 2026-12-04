@@ -15,7 +15,6 @@ void RequireTexture2D(const D3D12Resource& tex, const char* fn) {
     const auto d = tex.GetDesc();
     if (d.Dimension != D3D12_RESOURCE_DIMENSION_TEXTURE2D) throw std::runtime_error(std::string(fn) + ": resource is not Texture2D");
     if (d.SampleDesc.Count != 1) throw std::runtime_error(std::string(fn) + ": MSAA texture is not supported");
-    if (d.MipLevels != 1 || d.DepthOrArraySize != 1) throw std::runtime_error(std::string(fn) + ": only mip0 array0 is supported");
     if (!IsSinglePlaneCpuImageFormat(d.Format)) throw std::runtime_error(std::string(fn) + ": unsupported format");
 }
 
@@ -79,7 +78,7 @@ D3D12CpuImage ReadbackTexture2DRegionToCpuImage(D3D12Core& core, const D3D12Reso
     ctx.Reset();
     const auto original = srcTexture.GetState();
     if (original != D3D12_RESOURCE_STATE_COPY_SOURCE) {
-        ctx.ResourceBarrier(MakeTransitionBarrier(srcTexture.Get(), original, D3D12_RESOURCE_STATE_COPY_SOURCE));
+        ctx.ResourceBarrier(MakeTransitionBarrier(srcTexture.Get(), original, D3D12_RESOURCE_STATE_COPY_SOURCE, 0));
     }
 
     D3D12_TEXTURE_COPY_LOCATION dst = {};
@@ -95,7 +94,7 @@ D3D12CpuImage ReadbackTexture2DRegionToCpuImage(D3D12Core& core, const D3D12Reso
     ctx.GetCommandList()->CopyTextureRegion(&dst, 0, 0, 0, &src, &box);
 
     if (original != D3D12_RESOURCE_STATE_COPY_SOURCE) {
-        ctx.ResourceBarrier(MakeTransitionBarrier(srcTexture.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, original));
+        ctx.ResourceBarrier(MakeTransitionBarrier(srcTexture.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, original, 0));
     }
     ExecuteAndWait(core, ctx);
 
@@ -131,6 +130,7 @@ void UpdateTexture2DFromCpuImage(D3D12Core& core, D3D12Resource& dstTexture, con
     ValidateCpuImage(image, fn);
     RequireTexture2D(dstTexture, fn);
     const auto d = dstTexture.GetDesc();
+    if (d.MipLevels != 1 || d.DepthOrArraySize != 1) throw std::runtime_error(std::string(fn) + ": only mip0 array0 is supported");
     if (d.Width != image.width || d.Height != image.height || d.Format != image.format) {
         throw std::runtime_error(std::string(fn) + ": image and texture dimensions or format do not match");
     }

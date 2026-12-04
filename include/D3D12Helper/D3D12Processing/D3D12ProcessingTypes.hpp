@@ -90,6 +90,7 @@ enum class RegionEffectMode : UINT {
     Highlight = 3,
     AlphaFade = 4,
     Vignette = 5,
+    Copy = 6,
 };
 
 enum class KernelFilterMode : UINT {
@@ -201,6 +202,8 @@ struct BlurDesc {
     float sigma = 2.0f;
     BlurEdgeMode edgeMode = BlurEdgeMode::Clamp;
     float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct RegionEffectDesc {
@@ -218,8 +221,18 @@ struct RegionEffectDesc {
     float rectWidth = 0.0f;
     float rectHeight = 0.0f;
     float edgeSoftness = 0.0f;
-    float strength = 1.0f;
+    // Legacy per-effect override. A negative value selects the named controls below.
+    float strength = -1.0f;
     float tintColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
+    float darkenFactor = 0.5f;
+    float tintStrength = 0.25f;
+    float grayscaleStrength = 1.0f;
+    float highlightColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+    float highlightStrength = 0.25f;
+    float alphaFactor = 0.0f;
+    float vignetteStrength = 1.0f;
 };
 
 struct RegionBlurDesc {
@@ -242,6 +255,9 @@ struct RegionBlurDesc {
     UINT blurRadius = 5;
     float blurSigma = 2.0f;
     BlurEdgeMode blurEdgeMode = BlurEdgeMode::Clamp;
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
+    float blurBorderColor[4] = {};
 };
 
 struct ColorAdjustDesc {
@@ -252,6 +268,8 @@ struct ColorAdjustDesc {
     float gamma = 1.0f;
     float saturation = 1.0f;
     bool preserveAlpha = true;
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct KernelFilterDesc {
@@ -268,6 +286,8 @@ struct KernelFilterDesc {
     float bias = 0.0f;
     bool preserveAlpha = true;
     float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct MaskApplyDesc {
@@ -278,6 +298,9 @@ struct MaskApplyDesc {
     MaskChannel channel = MaskChannel::Alpha;
     bool invert = false;
     float strength = 1.0f;
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT maskFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct MaskBlendDesc {
@@ -288,6 +311,10 @@ struct MaskBlendDesc {
     MaskChannel channel = MaskChannel::Alpha;
     bool invert = false;
     float opacity = 1.0f;
+    DXGI_FORMAT baseFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT overlayFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT maskFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct MaskCombineDesc {
@@ -301,12 +328,17 @@ struct MaskCombineDesc {
     bool invertB = false;
     float scale = 1.0f;
     float bias = 0.0f;
+    DXGI_FORMAT maskAFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT maskBFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct MaskInvertDesc {
     ProcessingRect maskRect = {};
     ProcessingRect dstRect = {};
     MaskChannel channel = MaskChannel::Alpha;
+    DXGI_FORMAT maskFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct ThresholdDesc {
@@ -317,6 +349,8 @@ struct ThresholdDesc {
     bool invert = false;
     float foregroundColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     float backgroundColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct RangeThresholdDesc {
@@ -328,6 +362,8 @@ struct RangeThresholdDesc {
     bool invert = false;
     float foregroundColor[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
     float backgroundColor[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct ConfidenceHeatmapDesc {
@@ -338,6 +374,8 @@ struct ConfidenceHeatmapDesc {
     float minValue = 0.0f;
     float maxValue = 1.0f;
     float opacity = 1.0f;
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct ClassColorMapDesc {
@@ -347,6 +385,8 @@ struct ClassColorMapDesc {
     float classScale = 255.0f;
     UINT classCount = 16;
     float opacity = 1.0f;
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct MaskOverlayDesc {
@@ -354,8 +394,10 @@ struct MaskOverlayDesc {
     ProcessingRect dstRect = {};
     MaskChannel channel = MaskChannel::Alpha;
     bool invert = false;
-    float overlayColor[4] = { 1.0f, 0.0f, 0.0f, 0.5f };
+    float overlayColor[4] = { 1.0f, 0.0f, 0.0f, 1.0f };
     float opacity = 1.0f;
+    DXGI_FORMAT maskFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 
@@ -366,6 +408,8 @@ struct PyramidDownsampleDesc {
     // Used only when the 2x2 source footprint crosses srcRect boundaries.
     PyramidEdgeMode edgeMode = PyramidEdgeMode::Clamp;
     float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct PyramidUpsampleDesc {
@@ -375,6 +419,8 @@ struct PyramidUpsampleDesc {
     ProcessingFilter filter = ProcessingFilter::Linear;
     PyramidEdgeMode edgeMode = PyramidEdgeMode::Clamp;
     float borderColor[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
 };
 
 struct PyramidBlurDesc {

@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12RegionBlur.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -356,10 +357,10 @@ void D3D12RegionBlur::RecordRegionBlur(
     ValidateOutputUav(blurred, kFunction, "blurred");
     ValidateOutputUav(dst, kFunction, "dst");
 
-    const DXGI_FORMAT srcFormat = src.GetFormat();
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
     const DXGI_FORMAT scratchFormat = blurScratch.GetFormat();
     const DXGI_FORMAT blurredFormat = blurred.GetFormat();
-    const DXGI_FORMAT dstFormat = dst.GetFormat();
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
 
     if (!IsRgbaLikeFormat(srcFormat) || !IsRgbaLikeFormat(scratchFormat) ||
         !IsRgbaLikeFormat(blurredFormat) || !IsRgbaLikeFormat(dstFormat)) {
@@ -391,6 +392,8 @@ void D3D12RegionBlur::RecordRegionBlur(
     ValidateRegionBlurDesc(desc, kFunction);
 
     BlurDesc blurDesc = {};
+    blurDesc.srcFormat = srcFormat;
+    std::copy_n(desc.blurBorderColor, 4, blurDesc.borderColor);
     blurDesc.mode = desc.blurMode;
     blurDesc.srcRect = srcRect;
     blurDesc.dstRect = { 0, 0, dstRect.width, dstRect.height };

@@ -274,6 +274,7 @@ void D3D12PyramidBlur::RecordPyramidBlur(
         ValidateWorkspaceResource(workspace.downTextures[i], nextW, nextH, dstFormat, kFunction, "downTextures");
 
         PyramidDownsampleDesc down = {};
+        down.srcFormat = i == 0 ? srcFormat : workspace.format;
         down.srcRect = currentRect;
         down.dstRect = { 0, 0, nextW, nextH };
         down.edgeMode = desc.pyramidEdgeMode;
@@ -316,6 +317,7 @@ void D3D12PyramidBlur::RecordPyramidBlur(
 
         PyramidUpsampleDesc up = {};
         up.srcRect = currentRect;
+        up.dstFormat = level == 0 ? dstFormat : workspace.format;
         up.dstRect = targetRect;
         up.filter = desc.upsampleFilter;
         up.edgeMode = desc.pyramidEdgeMode;

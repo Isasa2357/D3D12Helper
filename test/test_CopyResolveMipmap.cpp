@@ -241,3 +241,50 @@ TEST(CopyResolveMipmap, CreateMipmappedTexture) {
     CHECK_THROWS(CreateMipmappedTexture2D(*core, 4, 4, DXGI_FORMAT_UNKNOWN));
     CHECK_THROWS(CreateMipmappedTexture2D(*core, 4, 4, DXGI_FORMAT_R8G8B8A8_UNORM, 5));
 }
+
+TEST(CopyResolveMipmap, GenerateOddWidthAndReadArrayMipZero) {
+    REQUIRE_CORE(core);
+    const auto format = DXGI_FORMAT_R8G8B8A8_UNORM;
+    if (!IsMipGenerationSupported(core->GetDevice(), format)) TEST_SKIP("UAV typed stores unavailable");
+    auto levels = CreateTexture2D(*core, 3, 1, format, D3D12_RESOURCE_STATE_COMMON,
+        D3D12_RESOURCE_FLAG_NONE, 2, 2);
+    auto image = CreateCpuImage(3, 1, format);
+    image.pixels = {0,0,0,255, 0,0,0,255, 255,255,255,255};
+    auto seed = CreateTexture2DFromCpuImage(*core, image);
+    auto copy = [&](D3D12Resource& dst, UINT to, D3D12Resource& src, UINT from) {
+        auto ctx = core->CreateDirectContext();
+        ctx.Reset();
+        RecordCopyTextureSubresource(ctx, dst, to, src, from);
+        ctx.Close();
+        ID3D12CommandList* lists[] = {ctx.GetCommandList()};
+        core->DirectQueue().ExecuteCommandLists(1, lists);
+        core->DirectQueue().WaitIdle();
+    };
+    copy(levels, 0, seed, 0);
+    image.pixels.assign(12, 255);
+    UpdateTexture2DFromCpuImage(*core, seed, image);
+    copy(levels, 2, seed, 0);
+    GenerateMips(*core, levels);
+    CHECK_EQ(levels.GetState(), D3D12_RESOURCE_STATE_COMMON);
+    auto top = ReadbackTexture2DToCpuImage(*core, levels);
+    CHECK_EQ(top.pixels[0], 0);
+    CHECK_EQ(top.pixels[8], 255);
+    auto last = CreateTexture2D(*core, 1, 1, format, D3D12_RESOURCE_STATE_COMMON);
+    copy(last, 0, levels, 1);
+    RequireByteNear(ReadbackTexture2DToCpuImage(*core, last).pixels[0], 85, 1, "slice zero average");
+    copy(last, 0, levels, 3);
+    CHECK_EQ(ReadbackTexture2DToCpuImage(*core, last).pixels[0], 255);
+}
+
+TEST(CopyResolveMipmap, CubeAndArrayViewRanges) {
+    REQUIRE_CORE(core);
+    auto texture = CreateTexture2D(*core, 8, 8, DXGI_FORMAT_R8G8B8A8_UNORM,
+        D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_FLAG_NONE, 12, 3);
+    auto cubes = MakeTextureCubeArraySrvDesc(texture, DXGI_FORMAT_UNKNOWN, 1, 1, 1, 2);
+    CHECK_EQ(cubes.TextureCubeArray.First2DArrayFace, 6u);
+    CHECK_EQ(cubes.TextureCubeArray.NumCubes, 1u);
+    CHECK_EQ(cubes.TextureCubeArray.MipLevels, 2u);
+    auto array = MakeTexture2DArraySrvDesc(texture, DXGI_FORMAT_UNKNOWN, 5);
+    CHECK_EQ(array.Texture2DArray.ArraySize, 7u);
+    CHECK_THROWS(MakeTextureCubeArraySrvDesc(texture, DXGI_FORMAT_UNKNOWN, 2));
+}

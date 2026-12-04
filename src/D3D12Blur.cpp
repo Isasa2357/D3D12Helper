@@ -1,3 +1,4 @@
+#include "D3D12ProcessingViewFormat.hpp"
 #include <D3D12Helper/D3D12Processing/D3D12Blur.hpp>
 
 #include <D3D12Helper/D3D12Core/D3D12Barrier.hpp>
@@ -41,10 +42,6 @@ static_assert((sizeof(D3D12BlurConstants) % 4) == 0, "root constants must be DWO
 
 UINT DivideRoundUp(UINT value, UINT divisor) noexcept {
     return (value + divisor - 1u) / divisor;
-}
-
-DXGI_FORMAT ResolveFormat(DXGI_FORMAT requested, const D3D12Resource& resource) {
-    return requested == DXGI_FORMAT_UNKNOWN ? resource.GetFormat() : requested;
 }
 
 void ValidateTexture2D(const D3D12Resource& resource, const char* functionName, const char* argumentName) {
@@ -319,9 +316,9 @@ void D3D12Blurrer::RecordBlur(
     ValidateOutputUav(scratch, kFunction, "scratch");
     ValidateOutputUav(dst, kFunction, "dst");
 
-    const DXGI_FORMAT srcFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, src);
-    const DXGI_FORMAT scratchFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, scratch);
-    const DXGI_FORMAT dstFormat = ResolveFormat(DXGI_FORMAT_UNKNOWN, dst);
+    const DXGI_FORMAT srcFormat = ResolveRgbaViewFormat(desc.srcFormat, src);
+    const DXGI_FORMAT scratchFormat = ResolveRgbaViewFormat(DXGI_FORMAT_UNKNOWN, scratch);
+    const DXGI_FORMAT dstFormat = ResolveRgbaViewFormat(desc.dstFormat, dst);
 
     if (!IsRgbaLikeFormat(srcFormat) || !IsRgbaLikeFormat(scratchFormat) || !IsRgbaLikeFormat(dstFormat)) {
         throw UnsupportedFormatError("D3D12Blurrer::RecordBlur: only RGBA-like formats are supported");
