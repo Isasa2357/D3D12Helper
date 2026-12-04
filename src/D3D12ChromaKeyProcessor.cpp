@@ -16,8 +16,11 @@ struct Constants {
     float tolerance, softness;
     float keyColor[3];
     UINT outputMode;
+    UINT method;
+    float first, second, padding;
+    float foreground[3][4];
 };
-static_assert(sizeof(Constants) == 48, "ChromaKeyConstants layout");
+static_assert(sizeof(Constants) == 112, "ChromaKeyConstants layout");
 
 DXGI_FORMAT KeyViewFormat(DXGI_FORMAT resource, DXGI_FORMAT requested) {
     const auto view = requested == DXGI_FORMAT_UNKNOWN ? resource : requested;
@@ -35,16 +38,40 @@ Constants MakeConstants(const ChromaKeyDesc& desc, UINT srcW, UINT srcH, UINT ds
     if (!std::isfinite(desc.tolerance) || desc.tolerance < 0 ||
         !std::isfinite(desc.softness) || desc.softness < 0)
         throw ValidationError("ChromaKey: tolerance and softness must be finite and nonnegative");
-    if (desc.outputMode != ChromaKeyOutputMode::KeyedColor && desc.outputMode != ChromaKeyOutputMode::Matte)
-        throw ValidationError("ChromaKey: invalid outputMode");
+    if (desc.outputMode != ChromaKeyOutputMode::BinaryMatte && desc.outputMode != ChromaKeyOutputMode::KeyedColor &&
+        desc.outputMode != ChromaKeyOutputMode::Matte) throw ValidationError("ChromaKey: invalid outputMode");
     const auto src = ResolveRect(desc.srcRect, srcW, srcH);
     const auto dst = ResolveRect(desc.dstRect, dstW, dstH);
     ValidateRectInside(src, srcW, srcH, "ChromaKey", "srcRect");
     ValidateRectInside(dst, dstW, dstH, "ChromaKey", "dstRect");
     if (src.width != dst.width || src.height != dst.height)
         throw ValidationError("ChromaKey: source and destination rectangles must have equal extents");
-    return {src.width, src.height, src.x, src.y, dst.x, dst.y, desc.tolerance, desc.softness,
+    Constants data{src.width, src.height, src.x, src.y, dst.x, dst.y, desc.tolerance, desc.softness,
         {desc.keyColor[0], desc.keyColor[1], desc.keyColor[2]}, static_cast<UINT>(desc.outputMode)};
+    if (desc.outputMode != ChromaKeyOutputMode::BinaryMatte) return data;
+    const auto& b = desc.binary;
+    auto unit = [](float v) {
+        if (!std::isfinite(v) || v < 0.f || v > 1.f) throw ValidationError("Binary key parameter outside [0,1]");
+        return v;
+    };
+    data.method = static_cast<UINT>(b.method);
+    switch (b.method) {
+    case BinaryKeyMethod::HueDominance:
+        data.first = std::cos(unit(b.hueDegrees / 180.f) * 3.14159265f);
+        data.second = unit(b.minExcess); break;
+    case BinaryKeyMethod::ChannelDifference:
+        data.first = unit(b.screenFraction); data.second = unit(b.balance); break;
+    case BinaryKeyMethod::FilteredChroma:
+        data.first = unit(b.similarity); data.second = unit(b.neighborWeight); break;
+    case BinaryKeyMethod::Polyhedron:
+        data.first = unit(b.rgbRadius); data.second = unit(b.protection); break;
+    case BinaryKeyMethod::LocalUnmix:
+        data.first = unit(b.minBackgroundWeight); data.second = unit(b.maxResidual); break;
+    default: throw ValidationError("Invalid binary key method");
+    }
+    for (int i = 0; i < 3; ++i)
+        for (int c = 0; c < 3; ++c) data.foreground[i][c] = unit(b.foreground[i][c]);
+    return data;
 }
 
 void Transition(D3D12CommandContext& context, ID3D12Resource* resource,

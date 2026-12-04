@@ -263,6 +263,25 @@ struct RegionBlurDesc {
 enum class ChromaKeyOutputMode : UINT {
     KeyedColor = 0, // Straight RGB and source alpha times foreground coverage.
     Matte = 1,      // Foreground coverage in every channel, independent of source alpha.
+    BinaryMatte = 2, // Hard foreground mask computed with binary.method.
+};
+
+enum class BinaryKeyMethod : UINT { HueDominance, ChannelDifference, FilteredChroma, Polyhedron, LocalUnmix };
+
+struct BinaryKeySettings {
+    BinaryKeyMethod method = BinaryKeyMethod::HueDominance;
+    float hueDegrees = 20.f;
+    float minExcess = 40.f / 255.f;
+    float screenFraction = 0.50f;
+    float balance = 0.50f;
+    float similarity = 0.09f;
+    float neighborWeight = 1.f;
+    float rgbRadius = 64.f / 255.f;
+    float protection = 0.50f;
+    float minBackgroundWeight = 0.90f;
+    float maxResidual = 32.f / 255.f;
+    // Three foreground RGB exemplars in the same signal space as keyColor.
+    float foreground[3][3] = {{0,0,0}, {0.5f,0.5f,0.5f}, {1,1,1}};
 };
 
 struct ChromaKeyDesc {
@@ -271,9 +290,10 @@ struct ChromaKeyDesc {
     DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
     DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
     float keyColor[3] = { 0.0f, 1.0f, 0.0f }; // Nonlinear normalized RGB signal.
-    float tolerance = 0.10f; // Inclusive radius in BT.709 Cb/Cr signal space.
-    float softness = 0.10f;  // Width of the smooth transition outside that radius.
+    float tolerance = 0.10f; // Cb/Cr radius for KeyedColor and Matte.
+    float softness = 0.10f; // Transition width for KeyedColor and Matte.
     ChromaKeyOutputMode outputMode = ChromaKeyOutputMode::KeyedColor;
+    BinaryKeySettings binary{};
 };
 
 struct ColorAdjustDesc {
