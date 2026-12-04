@@ -319,6 +319,14 @@ ctx.Close();
 
 ## ビルド
 
+リポジトリ直下で次を実行すると、インストール済みの Visual Studio または Build Tools と、それに対応する CMake を検出して x64 の Release ライブラリをビルドします。
+
+```powershell
+.\setup.ps1
+```
+
+テストも実行する場合は `.\setup.ps1 -Test`、Debug ビルドには `-Configuration Debug` を指定します。出力先は `out/build/vs<世代>-x64` です。
+
 ### 必要環境
 
 - Windows 10 / 11

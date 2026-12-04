@@ -46,6 +46,14 @@ function(d3d12helper_find_dxc_runtime)
         list(APPEND _dxc_candidate_dirs ${_global_package_dirs})
     endif()
 
+    # Use the selected Windows SDK when no explicit or NuGet runtime is available.
+    if(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
+        get_filename_component(_kits_root
+            "[HKEY_LOCAL_MACHINE\\SOFTWARE\\Microsoft\\Windows Kits\\Installed Roots;KitsRoot10]" ABSOLUTE)
+        list(APPEND _dxc_candidate_dirs
+            "${_kits_root}/bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/${_dxc_arch}")
+    endif()
+
     list(REMOVE_DUPLICATES _dxc_candidate_dirs)
 
     find_file(D3D12HELPER_DXCOMPILER_DLL
