@@ -2,6 +2,12 @@
 
 All notable changes to D3D12Helper are documented here.
 
+## v1.13.3
+
+- Add GPU chroma key processing with configurable key color, tolerance and softness.
+  Output a keyed color image or a matte. Add GPU readback tests for both modes.
+- Add `setup.ps1` to detect Visual Studio, build the helper and run its tests.
+
 ## v1.13.2
 
 - Straight-alpha compositing applies opacity once. Copy preserves straight RGB;
