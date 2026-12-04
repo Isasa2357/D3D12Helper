@@ -317,6 +317,18 @@ ctx.Close();
 
 ---
 
+## クロマキー（Processing）
+
+`D3D12ChromaKeyProcessor` を Processing コンテキストで `Initialize` した後、
+`RecordChromaKey` に入力・出力テクスチャと `ChromaKeyDesc` を渡します。
+入力は非線形 RGB の RGBA8/BGRA8 UNORM、出力は UAV 書き込み可能な同形式のいずれかです。
+外部所有のテクスチャには `RecordChromaKeyView` を使用します。View には前後の状態を明示します。記録ごとに SRV と UAV を1個ずつ消費するので、GPU 完了後にフレーム用のディスクリプターアロケーターを再利用してください。
+
+`keyColor` は正規化 RGB（既定は緑）、`tolerance` は BT.709 の Cb/Cr 平面で完全に透明になる距離、
+`softness` はその外側の遷移幅です（既定は各 0.10）。`softness = 0` では境界を含めて背景にします。
+`KeyedColor` は RGB を保持し、元のアルファに前景率を掛けます。`Matte` は元のアルファに依存せず全チャンネルに前景率を書きます。
+背景との合成には `AlphaBlend`、マスクの適用には `ApplyAlpha` を使用できます。
+
 ## ビルド
 
 リポジトリ直下で次を実行すると、インストール済みの Visual Studio または Build Tools と、それに対応する CMake を検出して x64 の Release ライブラリをビルドします。

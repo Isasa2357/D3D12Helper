@@ -260,6 +260,22 @@ struct RegionBlurDesc {
     float blurBorderColor[4] = {};
 };
 
+enum class ChromaKeyOutputMode : UINT {
+    KeyedColor = 0, // Straight RGB and source alpha times foreground coverage.
+    Matte = 1,      // Foreground coverage in every channel, independent of source alpha.
+};
+
+struct ChromaKeyDesc {
+    ProcessingRect srcRect = {};
+    ProcessingRect dstRect = {};
+    DXGI_FORMAT srcFormat = DXGI_FORMAT_UNKNOWN;
+    DXGI_FORMAT dstFormat = DXGI_FORMAT_UNKNOWN;
+    float keyColor[3] = { 0.0f, 1.0f, 0.0f }; // Nonlinear normalized RGB signal.
+    float tolerance = 0.10f; // Inclusive radius in BT.709 Cb/Cr signal space.
+    float softness = 0.10f;  // Width of the smooth transition outside that radius.
+    ChromaKeyOutputMode outputMode = ChromaKeyOutputMode::KeyedColor;
+};
+
 struct ColorAdjustDesc {
     ProcessingRect srcRect = {};
     ProcessingRect dstRect = {};

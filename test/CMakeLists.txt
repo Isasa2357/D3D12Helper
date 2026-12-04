@@ -143,6 +143,7 @@ set(D3D12HELPER_TEST_SUITES
     ProcessingRegionEffect
     ProcessingRegionBlur
     ProcessingColorAdjust
+    ProcessingChromaKey
     ProcessingKernelFilter
     ProcessingMask
     ProcessingThreshold
