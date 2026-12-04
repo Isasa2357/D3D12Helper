@@ -142,7 +142,7 @@ TEST(ProcessingChromaKey, BgraInputHardKeyAndOffsetRectangles) {
     }
 }
 
-TEST(ProcessingChromaKey, HueMatteKeepsNeutralForegroundAcrossLightingChanges) {
+TEST(ProcessingChromaKey, HueDominanceKeepsNeutralForegroundAcrossLightingChanges) {
     REQUIRE_CORE(core);
     Fixture f(*core);
     // Two muted greens, gray, white, black, tinted gray, skin tone, cyan-green.
@@ -152,7 +152,8 @@ TEST(ProcessingChromaKey, HueMatteKeepsNeutralForegroundAcrossLightingChanges) {
     ChromaKeyDesc desc{};
     desc.softness = 0;
     auto checkMatte = [&](float tolerance, const std::vector<uint8_t>& expected) {
-        desc.tolerance = tolerance;
+        if (desc.outputMode == ChromaKeyOutputMode::BinaryMatte) desc.binary.hueDegrees = tolerance;
+        else desc.tolerance = tolerance;
         f.Run(src, dst, desc);
         std::vector<uint8_t> pixels;
         for (auto value : expected) pixels.insert(pixels.end(), 4, value);
@@ -162,10 +163,10 @@ TEST(ProcessingChromaKey, HueMatteKeepsNeutralForegroundAcrossLightingChanges) {
     checkMatte(0.4f, {255,255,255,255,255,255,255,0});
     checkMatte(0.7f, {0,0,0,0,0,0,0,0});
 
-    desc.outputMode = ChromaKeyOutputMode::HueMatte;
-    checkMatte(20, {0,0,255,255,255,255,255,255});
-    checkMatte(40, {0,0,255,255,255,255,255,0});
-    desc.tolerance = 181;
+    desc.outputMode = ChromaKeyOutputMode::BinaryMatte;
+    checkMatte(20, {0,255,255,255,255,255,255,255});
+    checkMatte(40, {0,255,255,255,255,255,255,0});
+    desc.binary.hueDegrees = 181;
     CHECK_THROWS(f.Run(src, dst, desc));
 }
 

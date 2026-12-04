@@ -86,11 +86,11 @@ bool LocalMixture(float3 rgb, int2 pos)
     float bestError = 4.f, bestWeight = 0.f;
     [unroll] for (int i=0; i<3; ++i) {
         float3 f = fg[i]/counts[i];
-        float3 line = bg-f;
-        float len2 = dot(line,line);
+        float3 segment = bg-f;
+        float len2 = dot(segment,segment);
         if (len2 < 1e-8f) continue;
-        float w = saturate(dot(rgb-f,line)/len2);
-        float3 residual = rgb-(f+w*line);
+        float w = saturate(dot(rgb-f,segment)/len2);
+        float3 residual = rgb-(f+w*segment);
         float error = dot(residual,residual);
         if (error < bestError || (error == bestError && w < bestWeight)) {
             bestError = error; bestWeight = w;

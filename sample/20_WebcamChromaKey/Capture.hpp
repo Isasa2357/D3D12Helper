@@ -1,8 +1,14 @@
 #pragma once
 #include "Camera.hpp"
-#include "Keyer.hpp"
+#include "KeyMethods.hpp"
 #include <wincodec.h>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <string_view>
 
 namespace capture {
 
@@ -29,8 +35,47 @@ inline void WritePng(IWICImagingFactory* factory, const std::filesystem::path& p
     Check(encoder->Commit(), "Finish PNG file");
 }
 
+inline std::string JsonString(std::string_view value) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << '"';
+    for (unsigned char ch : value) {
+        if (ch == '"' || ch == '\\') out << '\\' << ch;
+        else if (ch < 0x20) out << "\\u00" << std::hex << std::setw(2) << std::setfill('0') << int(ch);
+        else out << char(ch);
+    }
+    out << '"';
+    return out.str();
+}
+
+inline std::string Parameters(const ChromaKeyDesc& settings, const KeyMethod& method, unsigned camera,
+                              const CpuImage& original, const std::filesystem::path& background, bool cleanup) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out.precision(std::numeric_limits<float>::max_digits10);
+    auto rgb = [&](const float* v) { out << '[' << v[0] << ", " << v[1] << ", " << v[2] << ']'; };
+    out << "{\n  \"schema_version\": 1,\n  \"backend\": " << JsonString(keyBackend)
+        << ",\n  \"camera_index\": " << camera << ",\n  \"width\": " << original.width
+        << ",\n  \"height\": " << original.height << ",\n  \"method\": " << JsonString(method.id)
+        << ",\n  \"parameters\": {" << JsonString(method.first.jsonName) << ": " << method.first.Position(settings.binary)
+        << ", " << JsonString(method.second.jsonName) << ": " << method.second.Position(settings.binary) << "},"
+        << "\n  \"screen_rgb_normalized\": ";
+    rgb(settings.keyColor);
+    out << ",\n  \"foreground_rgb_normalized\": [";
+    for (int i = 0; i < 3; ++i) {
+        if (i) out << ", ";
+        rgb(settings.binary.foreground[i]);
+    }
+    const auto path = background.u8string();
+    out << "],\n  \"remove_isolated_dots\": " << (cleanup ? "true" : "false")
+        << ",\n  \"background_path\": " << (background.empty() ? "null" : JsonString(std::string(path.begin(), path.end())))
+        << ",\n  \"fallback_background_rgb8\": [125, 125, 125],"
+        << "\n  \"overwrite_mask\": {\"overwritten\": 255, \"preserved\": 0}\n}\n";
+    return out.str();
+}
+
 inline std::filesystem::path Save(const CpuImage& original, const CpuImage& composite,
-                                  const std::vector<BYTE>& overwriteMask) {
+                                  const std::vector<BYTE>& overwriteMask, const std::string& parameters) {
     namespace fs = std::filesystem;
     webcam::ComPtr<IWICImagingFactory> factory;
     webcam::Check(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
@@ -54,9 +99,14 @@ inline std::filesystem::path Save(const CpuImage& original, const CpuImage& comp
         writeColor(L"composite.png", composite);
         WritePng(factory.Get(), folder / L"overwrite_mask.png", original.width, original.height,
             GUID_WICPixelFormat8bppGray, original.width, overwriteMask.data(), static_cast<UINT>(overwriteMask.size()));
+        std::ofstream info;
+        info.exceptions(std::ios::failbit | std::ios::badbit);
+        info.open(folder / L"parameters.json", std::ios::binary);
+        info << parameters;
+        info.close();
     } catch (...) {
         std::error_code ignored;
-        for (auto name : {L"original.png", L"composite.png", L"overwrite_mask.png"})
+        for (auto name : {L"original.png", L"composite.png", L"overwrite_mask.png", L"parameters.json"})
             fs::remove(folder / name, ignored);
         fs::remove(folder, ignored);
         throw;
